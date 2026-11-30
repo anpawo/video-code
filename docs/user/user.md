@@ -38,6 +38,16 @@ from the Python API. This page is the build from source; the
     stops at once on `Could not find toolchain file: /scripts/buildsystems/vcpkg.cmake`.
     Export it in your shell profile, not just in the terminal you build in.
 
+    On macOS, the Vulkan driver is MoltenVK from Homebrew, not vcpkg: CMake
+    finds it with `brew --prefix molten-vk` and the binary links it from there.
+    ```bash
+    brew install molten-vk
+    ```
+
+    Install it by name, not only as another formula's dependency: `brew cleanup`
+    removes dependencies nothing needs any more, and without it `./video-code`
+    aborts at launch on `Library not loaded: .../libMoltenVK.dylib`.
+
 3. **Build**
     CMake 3.25 or newer and Ninja, then from the repository root:
     ```bash
