@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796052390412,
+  "lastUpdate": 1796053102672,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2678,6 +2678,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/fea47ab3fbd54507088ed9e0fbc33745dfb16eb1"
         },
         "date": 1796052389741,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rousset.marius13@gmail.com",
+            "name": "marius rousset",
+            "username": "anpawo"
+          },
+          "committer": {
+            "email": "rousset.marius13@gmail.com",
+            "name": "marius rousset",
+            "username": "anpawo"
+          },
+          "distinct": true,
+          "id": "9d7f93da6734d1fcecb86850071548f5d38fd5f7",
+          "message": "docs: list MoltenVK from Homebrew as a macOS build dependency\n\nThe binary links libMoltenVK.dylib from brew --prefix molten-vk; installed only as a dependency, brew cleanup can remove it and ./video-code then aborts at launch.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T16:36:36+01:00",
+          "tree_id": "4303d321aa0d4fd9dbb144df565ff7d88a821e13",
+          "url": "https://github.com/anpawo/video-code/commit/9d7f93da6734d1fcecb86850071548f5d38fd5f7"
+        },
+        "date": 1796053102166,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
