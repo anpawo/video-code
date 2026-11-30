@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795454406033,
+  "lastUpdate": 1796052390412,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2619,6 +2619,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/4b652f50a856a3f74bcb8cf4ef07c8423cf74d0b"
         },
         "date": 1795454405453,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rousset.marius13@gmail.com",
+            "name": "marius rousset",
+            "username": "anpawo"
+          },
+          "committer": {
+            "email": "rousset.marius13@gmail.com",
+            "name": "marius rousset",
+            "username": "anpawo"
+          },
+          "distinct": true,
+          "id": "fea47ab3fbd54507088ed9e0fbc33745dfb16eb1",
+          "message": "chore: move ERRORS.md rules into on-demand ERRORS.tools.md sections\n\nGateGuard hands each section over at the matching call instead of pasting the whole file at session start.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T16:24:54+01:00",
+          "tree_id": "fe37bd34c44014bda427c9584d2b7f1500671aad",
+          "url": "https://github.com/anpawo/video-code/commit/fea47ab3fbd54507088ed9e0fbc33745dfb16eb1"
+        },
+        "date": 1796052389741,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
