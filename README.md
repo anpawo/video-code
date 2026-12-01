@@ -1,6 +1,11 @@
 <p align="center"><img src="assets/logo/lockup.svg" width="320" alt="videocode"></p>
 
 # Video-Code
+
+Video-Code is my final-year project at Epitech, and community contributions count
+toward my grade. Small pull requests are welcome, including fixes to the docs or
+examples. See the [contribution guide](CONTRIBUTING.md) to get started.
+
 The initial goal of this project is to create videos from code.<br>
 I've always wanted to create millimetric videos and I will be able to, soon enough.
 
