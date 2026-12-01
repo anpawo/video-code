@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796053102672,
+  "lastUpdate": 1796164371844,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2737,6 +2737,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/9d7f93da6734d1fcecb86850071548f5d38fd5f7"
         },
         "date": 1796053102166,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "rousset.marius13@gmail.com",
+            "name": "marius rousset",
+            "username": "anpawo"
+          },
+          "committer": {
+            "email": "rousset.marius13@gmail.com",
+            "name": "marius rousset",
+            "username": "anpawo"
+          },
+          "distinct": false,
+          "id": "f551f7cfdb30ab424074ef411218382f6e9e3aa1",
+          "message": "docs: welcome small contributions in the README (#465)",
+          "timestamp": "2026-12-01T23:26:48+01:00",
+          "tree_id": "698da096ccd74d13fbd1330c090f367ceb3fc029",
+          "url": "https://github.com/anpawo/video-code/commit/f551f7cfdb30ab424074ef411218382f6e9e3aa1"
+        },
+        "date": 1796164371587,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
