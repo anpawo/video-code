@@ -244,7 +244,7 @@ def main() -> None:
     for scene in SCENES:
         shutil.copy2(scene, DIST / "scenes" / scene.name)
     (DIST / "test").mkdir()
-    for wav in ("test.wav", "test_speech.wav"):
+    for wav in ("test.wav", "test_speech.wav", "test_music.wav"):
         shutil.copy2(ROOT / "test" / wav, DIST / "test" / wav)
     # `--check-widget` (the plan's F24) drives three scenes of the visual suite
     # through both renderers — kParityCases in VisualTest.cpp names them by

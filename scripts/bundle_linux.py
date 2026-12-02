@@ -242,7 +242,7 @@ def main() -> None:
     for scene in bundle.SCENES:
         shutil.copy2(scene, DIST / "scenes" / scene.name)
     (DIST / "test").mkdir()
-    for wav in ("test.wav", "test_speech.wav"):
+    for wav in ("test.wav", "test_speech.wav", "test_music.wav"):
         shutil.copy2(ROOT / "test" / wav, DIST / "test" / wav)
     (DIST / "test" / "visual" / "scenes").mkdir(parents=True)
     for name in ("shapes", "camera", "composition"):
