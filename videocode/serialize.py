@@ -399,6 +399,43 @@ def _besideScene(filepath: str) -> None:
     folder = os.path.dirname(os.path.abspath(filepath))
     if folder and folder not in sys.path:
         sys.path.append(folder)
+    _forgetSceneHelpers(folder)
+
+
+def _forgetSceneHelpers(folder: str) -> None:
+    """
+    Drop from `sys.modules` every module the scene imported from its own
+    folder, so this run imports them again.
+
+    `--for youtube,tiktok,square` runs the scene once per shape in one process,
+    and `setScreen` rebinds the world box only in `videocode` modules. A helper
+    beside the scene (`from card import card`) was imported once, in the first
+    shape, and kept that shape's `WORLD_WIDTH` — both the copy its star-import
+    made and any value it derived from it at import — so the 16:9 card came out
+    cut on both sides in 9:16 and 1:1, and a shape's file depended on the order
+    of `--for` (#467). Imported again, the helper reads the world box of THIS
+    run, exactly as the scene's own fresh scope does.
+
+    A module is the scene's when its top-level name resolves in the folder:
+    `card` from `<folder>/card.py`, `kit.edges` from `<folder>/kit/`. Never
+    `videocode` itself, which is in the folder when the scene sits at the
+    repository root, and whose `Context` the engine reads. Only `.py` sources:
+    an extension module cannot be initialised twice.
+    """
+    import os
+
+    folder = os.path.realpath(folder)
+    for name, module in list(sys.modules.items()):
+        top = name.partition(".")[0]
+        if top == "videocode":
+            continue
+        file = getattr(module, "__file__", None)
+        if not isinstance(file, str) or not file.endswith(".py"):
+            continue
+        place = os.path.relpath(os.path.realpath(file), folder).split(os.sep)[0]
+        if place in (top + ".py", top):
+            del sys.modules[name]
+
 
 def _sceneScope(_=None) -> dict:
     """Un décor neuf pour une exécution : ce que les deux entrées se donnaient déjà."""
