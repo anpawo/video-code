@@ -129,6 +129,15 @@ try:
     if os.path.exists(sheet):
         os.remove(sheet)
 
+    section("key without a key: refused, and the editor stays up")
+    # A spec that names no key at all once reached takeLast() on an empty
+    # list and took the editor down with SIGSEGV (#468).
+    for label, args in (("no spec=", ()), ("spec= empty", ("spec=",)), ("spec=+", ("spec=+",))):
+        ok, answer = tell("key", *args)
+        check(f"key with {label} is refused and the error names spec", not ok and "spec" in answer.get("error", ""))
+        ok, state = tell("state")
+        check(f"and state still answers after key with {label}", ok and state.get("file", "").endswith("tour.py"))
+
     section("quit")
     ok, answer = tell("quit")
     check("quit is acknowledged", ok)
@@ -142,5 +151,21 @@ finally:
         editor.kill()
     if os.path.exists(SOCKET):
         os.unlink(SOCKET)
+
+section("VC_KEYS with a lone +: skipped, and the next key still lands")
+# The scripted path reaches pressKey() without control()'s refusal, so it
+# needs the guard of its own (#468).
+shot = f"/tmp/videocode-control-keys-{os.getpid()}.png"
+run = subprocess.run(
+    ["./video-code", "--editor", "--check-chrome", "--screenshot", shot, "--file", SCENE],
+    env={**os.environ, "VC_KEYS": "+;Escape", "VC_SETTLE": "2500", "VC_DOCK_FILE": f"/tmp/videocode-control-{os.getpid()}.json"},
+    capture_output=True, text=True, timeout=180,
+)
+check(f"the editor exits cleanly (status {run.returncode})", run.returncode == 0)
+check("it says the + names no key", 'no key in the spec "+"' in run.stderr)
+check("and the key after it is still pressed", "Probed the key Escape" in run.stdout)
+for leftover in (shot, f"/tmp/videocode-control-{os.getpid()}.json"):
+    if os.path.exists(leftover):
+        os.remove(leftover)
 
 summary()
