@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796253150601,
+  "lastUpdate": 1796254935030,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2855,6 +2855,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/421c9e4aadb316cada709c113ffd31b40383aa11"
         },
         "date": 1796253149651,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "91091565+Hip-po@users.noreply.github.com",
+            "name": "hip-po",
+            "username": "Hip-po"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5b1b5ef1c981001efbf1b58f1bd15c4cbceff616",
+          "message": "fix: refuse a key spec that names no key, closes #468 (#473)\n\ntell key with no spec=, spec= or spec=+ reached takeLast() on an empty list in pressKey() and crashed the editor with SIGSEGV. control() now refuses such a spec with an error that names spec, the way screenshot refuses a missing out=. pressKey() also skips an empty split, so a lone + in VC_KEYS no longer crashes a scripted run.",
+          "timestamp": "2026-12-03T00:40:04+01:00",
+          "tree_id": "e69637954e5dd964ec2b0401a816f3b0926e9eec",
+          "url": "https://github.com/anpawo/video-code/commit/5b1b5ef1c981001efbf1b58f1bd15c4cbceff616"
+        },
+        "date": 1796254934371,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
