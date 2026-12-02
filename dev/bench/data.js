@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796164371844,
+  "lastUpdate": 1796253150601,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2796,6 +2796,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/f551f7cfdb30ab424074ef411218382f6e9e3aa1"
         },
         "date": 1796164371587,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "91091565+Hip-po@users.noreply.github.com",
+            "name": "hip-po",
+            "username": "Hip-po"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "421c9e4aadb316cada709c113ffd31b40383aa11",
+          "message": "fix: re-import the scene's own helper modules on each run, closes #467 (#470)\n\n--for runs the scene once per shape in one process, and setScreen rebinds the world box only in videocode modules. A helper imported from the scene's folder kept the first shape's WORLD_WIDTH, so formats.py's 16:9 card was cut in 9:16 and 1:1 and a shape's file depended on the --for order. _besideScene now drops from sys.modules every .py module whose top-level name resolves in the scene's folder (never videocode), so each run imports it again.",
+          "timestamp": "2026-12-03T00:10:50+01:00",
+          "tree_id": "e1d3d97798f9a880523931eb1e6c811aa16b40e0",
+          "url": "https://github.com/anpawo/video-code/commit/421c9e4aadb316cada709c113ffd31b40383aa11"
+        },
+        "date": 1796253149651,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
