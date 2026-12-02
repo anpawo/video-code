@@ -1686,7 +1686,12 @@ QVariantMap VC::Editor::control(const QVariantMap& request)
         return {{"ok", true}};
     }
     if (verb == QLatin1String("key")) {
-        pressKey(request.value("spec").toString());
+        // Refused here, not only skipped in pressKey(): a spec that names no
+        // key ("", "+") would otherwise be acknowledged as pressed.
+        const QString spec = request.value("spec").toString();
+        if (spec.split('+', Qt::SkipEmptyParts).isEmpty())
+            return {{"ok", false}, {"error", "key wants spec=<key>, for example spec=Ctrl+S"}};
+        pressKey(spec);
         return {{"ok", true}};
     }
     if (verb == QLatin1String("click")) {
@@ -1954,7 +1959,13 @@ void VC::Editor::pressKey(const QString& spec)
 
     Qt::KeyboardModifiers modifiers = Qt::NoModifier;
     QStringList           parts = spec.split('+', Qt::SkipEmptyParts);
-    const QString         name = parts.takeLast();
+    // "" and "+" split to nothing, and takeLast() on an empty list crashes
+    // the editor (#468). VC_KEYS skips empty entries but not a lone "+".
+    if (parts.isEmpty()) {
+        std::cerr << std::format("VC_KEYS: no key in the spec \"{}\"\n", spec.toStdString());
+        return;
+    }
+    const QString name = parts.takeLast();
     for (const QString& part : parts) {
         if (part == "Meta") modifiers |= Qt::MetaModifier;
         if (part == "Shift") modifiers |= Qt::ShiftModifier;
