@@ -23,7 +23,7 @@ from videocode import *
 from card import card
 from videocode.template.input.SplitView import SplitView
 
-card(
+intro = card(
     "C3 · une scène, tous les formats",
     "--for youtube,tiktok,square : trois fichiers, une commande",
     "la scène est REJOUÉE pour chaque forme, pas recadrée",
@@ -31,7 +31,10 @@ card(
     seconds=2.6,
 )
 
-vue = SplitView(ratio=1)
-Text(text="A", fontSize=1.4, fillColor=WHITE).position(vue.a.x, vue.a.y)
-Text(text="B", fontSize=1.4, fillColor=BLUE_C).position(vue.b.x, vue.b.y)
-wait(2)
+with shot() as demo:
+    vue = SplitView(ratio=1)
+    Text(text="A", fontSize=1.4, fillColor=WHITE).position(vue.a.x, vue.a.y)
+    Text(text="B", fontSize=1.4, fillColor=BLUE_C).position(vue.b.x, vue.b.y)
+    wait(2)
+
+cut(intro, demo)

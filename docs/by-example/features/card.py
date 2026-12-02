@@ -23,6 +23,7 @@ It is a shot like any other, so `cut` puts it away at the frame the demo opens.
 
 import re
 
+import videocode.constants as world
 from videocode import *
 
 INK = rgba(238, 240, 246)
@@ -73,23 +74,36 @@ def card(
     appears whole is read as a block and skipped, and the stagger is what makes
     someone read the second one.
 
-    Everything is placed from the world's own edges (`WORLD_WIDTH` /
-    `WORLD_HEIGHT`, which `setScreen` rebinds), so the card holds together at
-    any size — including the three shapes `--for` renders.
+    Everything is placed from the world's own edges, read from
+    `videocode.constants` when the card is called — the `WORLD_WIDTH` this
+    module star-imported is the size it was imported at, not the size being
+    rendered. So the card holds together at any size, including the three
+    shapes `--for` renders, and the title and the bullets shrink to the width
+    when a narrow frame cannot hold them at their height-derived size.
     """
     held = shot()
     held.__enter__()
 
-    left = -WORLD_WIDTH / 2 + WORLD_WIDTH * 0.06
-    top = WORLD_HEIGHT / 2 - WORLD_HEIGHT * 0.16
-    size = WORLD_HEIGHT / 14
+    W, H = world.WORLD_WIDTH, world.WORLD_HEIGHT
+    left = -W / 2 + W * 0.06
+    top = H / 2 - H * 0.16
+
+    # The widest line — the title, or a bullet with its indent — must fit
+    # between the two 6 % margins, so a narrow frame shrinks the font. Widths
+    # are in units of `size`, counted per character: `Text.width` cannot say,
+    # it adds up the glyphs and leaves the spaces out (#387). Measured on the
+    # 16:9 render of formats.py, a line of this face spans 0.65 font sizes per
+    # character; 0.66 keeps a little room.
+    EM = 0.66
+    widest = max([len(title) * EM] + [0.6 + len(line) * EM * 0.52 for line in bullets])
+    size = min(H / 14, W * 0.88 / widest) if widest else H / 14
 
     Text(text=title, fontSize=size, fillColor=INK).align(x=0).position(left, top).fadeIn(duration=0.4)
 
     # A rule under the title, drawn from nothing, in the accent.
     rule = Rectangle(width=0, height=size / 16, fillColor=accent, strokeColor=TRANSPARENT)
     rule.align(x=0).position(left, top - size * 0.9)
-    rule.ease("width", WORLD_WIDTH * 0.22, start=0.15, duration=0.5)
+    rule.ease("width", W * 0.22, start=0.15, duration=0.5)
 
     for i, line in enumerate(bullets):
         y = top - size * 2.1 - i * size * 1.15
@@ -108,13 +122,13 @@ def card(
         # que le panneau tienne dans l'image — un exemple qui déborde du cadre
         # ne s'en aperçoit qu'au rendu, et personne ne rend une carte deux fois.
         panelLeft = left - size * 0.35
-        panelWidth = WORLD_WIDTH - (panelLeft - -WORLD_WIDTH / 2) * 2
+        panelWidth = W - (panelLeft - -W / 2) * 2
         panelTop = top - size * 2.1 - len(bullets) * size * 1.15 - size * 0.5
-        floor = -WORLD_HEIGHT / 2 + WORLD_HEIGHT * 0.05
+        floor = -H / 2 + H * 0.05
 
         longest = max(len(line) for line in code)
         mono = min(
-            WORLD_HEIGHT / 30,
+            H / 30,
             panelWidth * 0.94 / (longest * 0.62),          # Menlo avance de ~0,62 em
             (panelTop - floor) / (len(code) * 1.75 + 2.2),
         )
