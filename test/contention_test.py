@@ -166,6 +166,9 @@ def grouped(body: str) -> list[dict]:
 
 
 check("chained group animations are not a conflict", not grouped("g.scaleTo(2, duration=1).rotateBy(90, duration=1)"))
+# Nor do they ask for the S1 replay (#471): what a group works out is derived,
+# and `overlappedBases()` leaves it out as `backdatedWrites()` does.
+check("and they do not ask for a replay", not Context.overlappedBases())
 check("a member written by hand during a group window IS", len(grouped("g.rotateBy(90, duration=1)\nb.moveBy(y=1, duration=1)")) == 1)
 
 # ── A line that reaches back behind one written above it ────────────────────
@@ -333,6 +336,10 @@ check("nor one that opens on the last frame the one before writes",
 check("but one frame earlier it does: frame 28 is not yet at 2",
       len(overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=28/30, duration=1)")) == 1)
 check("nor a move on another channel", not overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(y=1, duration=1)"))
+# Only a channel a verb reads as its base can be misread: two colour ramps
+# contend, but neither starts from a cursor S1 rebases.
+check("nor two paint ramps on one colour, which is no base",
+      not overlapped("s.fill(BLUE, duration=1)\ns.fill(RED, start=0.5, duration=1)"))
 # Eleven scenes of the visual corpus open a move on their own placement, and
 # counting that ran each of them twice for nothing: test/perf/digest.py saw
 # their apply calls double.
