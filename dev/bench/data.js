@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796254935030,
+  "lastUpdate": 1796256578961,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2914,6 +2914,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/5b1b5ef1c981001efbf1b58f1bd15c4cbceff616"
         },
         "date": 1796254934371,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "91091565+Hip-po@users.noreply.github.com",
+            "name": "hip-po",
+            "username": "Hip-po"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "991ca0fb450a76e75d65982d3c84fbb261ecb186",
+          "message": "fix: bring the ATP scenes up to date, closes #469 (#474)\n\n* fix: cut the formats card and fit card text to the frame width, closes #469\n\nformats.py kept its card under the SplitView to the end: the card is now cut into the demo. card() reads the world box from videocode.constants at call time and caps the title and bullet font by the frame width.\n\n* fix: chain bold and italic in markup.py without nesting, closes #469\n\nbold | (italic | 'both') builds <i>both</i> first and bold escapes it, so the image showed the tags.\n\n* docs: say contention.py warns about one trap only, closes #469\n\n290a0c7 removed the warning about a start= that reaches back: since S1 its line order no longer changes how the square moves. The docstring and the comment still said the run names it.\n\n* docs: say bar_chart.py's numbers ride their bar and do not count, closes #469\n\nThe card said each number is written with the same ramp as its bar, which reads as a count-up. grow() moves the number with the top of its bar and shows the final value from the start.\n\n* fix: end transforms.py when its motion ends, closes #469\n\nThe motion ends at 3.8 s and wait(4) held the last frame, so three of the five --sheet 5 tiles were the same picture.\n\n* fix: crossfade the shots in shots.py, closes #469\n\nThe ATP checks crossfade=, but the scene cut hard. The card bullet now names the crossfade.\n\n* fix: give sound.py a 6 s music bed around the duck, closes #469\n\ntest/test.wav lasts 2 s, so the duck left at most 0.1 s of full level after the voice and the film ended on 5 s of silence. test/test_music.wav is three copies of test.wav at 22050 Hz (6.000 s, 264,644 bytes): Sound has no loop option. The bundles copy it.",
+          "timestamp": "2026-12-03T01:07:52+01:00",
+          "tree_id": "a0b087acaabff103711c7a9ceb73f096eeedc949",
+          "url": "https://github.com/anpawo/video-code/commit/991ca0fb450a76e75d65982d3c84fbb261ecb186"
+        },
+        "date": 1796256578518,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
