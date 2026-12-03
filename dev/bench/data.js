@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796256578961,
+  "lastUpdate": 1796318090845,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -2973,6 +2973,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/991ca0fb450a76e75d65982d3c84fbb261ecb186"
         },
         "date": 1796256578518,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "91091565+Hip-po@users.noreply.github.com",
+            "name": "hip-po",
+            "username": "Hip-po"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "daadb34165c2a3dff78973522d3ef0b18da048bb",
+          "message": "fix: refuse a key spec that the editor skips, closes #472 (#476)\n\n* fix: refuse a key spec that the editor skips, closes #472\n\ntell key answered ok for a spec that pressKey() skipped, so a client read that an unknown key such as Nope or Ctrl+ was pressed. pressKey() now returns why it skipped a spec (an empty string when it acted) and still writes that reason to stderr. control() answers {\"ok\":false,\"error\":<reason>} with it. The reasons cover an unknown key name, a Click: or Hover: without two numbers, a Drag: without four numbers, an empty Text:, an Eval: whose expression fails, and no window. VC_KEYS ignores the return value, so a skipped spec there is still a stderr line and the next spec still runs.\n\n* test: refuse a Click: with one bad coordinate, closes #472\n\nThe review's mutation check turned || into && in the point parser and the suite stayed green: no case had only one bad number. Click:1,b now fails that mutant.",
+          "timestamp": "2026-12-03T18:12:51+01:00",
+          "tree_id": "57de8ca0f14f92b65d986dc201ac99a238ee6f67",
+          "url": "https://github.com/anpawo/video-code/commit/daadb34165c2a3dff78973522d3ef0b18da048bb"
+        },
+        "date": 1796318090331,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
