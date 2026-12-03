@@ -822,6 +822,49 @@ class Context:
         return found
 
     @staticmethod
+    def overlappedBases() -> list[dict[str, Any]]:
+        """
+        Statements that open on a base channel while one written before them
+        is still playing there — the other way a cursor reads a base S1 does
+        not give.
+
+        `moveTo(x=2, duration=1)` then `moveBy(x=1, duration=1)`: both open on
+        frame 0, where the element is at -3, but the cursor has already been
+        carried to 2 by the `moveTo`. Read off the cursor, the `moveBy` ends at
+        3; read at the frame it opens, at -2. Only the replay gives the second,
+        so a run that finds one of these asks for it too.
+
+        Nothing else did, and that made one element's film hang on ANOTHER
+        element's lines (#471): the replay is for the whole scene, so a line
+        that reached back anywhere rebased this `moveBy` to -2, and the same
+        scene with that line written the other way left it at 3.
+
+        Two calls must share more than one frame, as in `contendedKeys()`. A
+        call that opens on the last frame the one before writes, or after it,
+        reads that end from the cursor or from the frame alike. A placement
+        covers one frame, so it never shares more, and the same-frame rule
+        makes it the base of what opens on it: eleven scenes of the visual
+        corpus open a move on their own `position()` or `align()`, and
+        counting those ran each of them twice for nothing. Derived spans are
+        ignored, as in `backdatedWrites()`.
+        """
+        byKey: dict[tuple[int, str], list[dict[str, Any]]] = {}
+        for span in Context._callSpans():
+            if span["derived"] or span["key"] not in Context._BASE_KEYS:
+                continue
+            byKey.setdefault((span["input"], span["key"]), []).append(span)
+
+        found: list[dict[str, Any]] = []
+        for spans in byKey.values():
+            for i, earlier in enumerate(spans):
+                for later in spans[i + 1:]:
+                    # `last` is exclusive: more than one frame in common.
+                    if earlier["first"] <= later["first"] and earlier["last"] - later["first"] > 1:
+                        found.append({"key": later["key"], "input": later["input"],
+                                      "a": earlier, "b": later})
+        return found
+
+    @staticmethod
     def contendedKeys() -> list[dict[str, Any]]:
         """
         Statements that claim the same CHANNEL, on the same input, over frames

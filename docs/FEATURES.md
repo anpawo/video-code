@@ -461,8 +461,15 @@ nothing else:
   starts from the value its element has on the frame it OPENS, not from where
   the lines above happened to leave it: `moveTo(x=5, start=2)` followed by
   `moveTo(x=2)` plays exactly like the same two lines the other way round. A
-  scene with a `start=` that reaches back behind a line written above it is run
-  again until every base is the one of its own frame.
+  scene with a `start=` that reaches back behind a line written above it, or
+  with an animation that opens while one written above it still plays the same
+  channel, is run again until every base is the one of its own frame
+  (`Context.backdatedWrites()` and `Context.overlappedBases()` are what ask
+  for that replay; the second counts two calls only when they share more than
+  one frame, as the contended-key report does). So on a
+  square at x = -3, `moveTo(x=2, duration=1)` followed by `moveBy(x=1,
+  duration=1)` — a contended pair — goes from -3 to -2, whatever the other
+  elements' lines say.
 - **A group works the same way**, on its own channels — see *Grouping &
   Composition*. And its own working-out is not a rival: `g.scaleTo(...)
   .rotateBy(...)` re-emits position for every member on both calls;
