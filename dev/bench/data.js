@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796318090845,
+  "lastUpdate": 1796324422093,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -3032,6 +3032,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/daadb34165c2a3dff78973522d3ef0b18da048bb"
         },
         "date": 1796318090331,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "91091565+Hip-po@users.noreply.github.com",
+            "name": "hip-po",
+            "username": "Hip-po"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d708c9727359e48ee83166dafab601d095f7e796",
+          "message": "fix: replay a scene whose animation opens over another on its channel, closes #471 (#475)\n\n* fix: replay a scene whose animation opens over another on its channel, closes #471\n\nA contended moveBy read its base from the cursor when no line reached back anywhere in the scene, and at its opening frame when one did, because the replay (S1) is for the whole scene. So the blue square of docs/atp/scenes/contention.py ended at 3.0 or -2.0 depending on the order of the orange square's lines.\n\nContext.overlappedBases() names a call that opens on a base channel while one written above it still plays there. Either it or backdatedWrites() now asks for the replay, so the contended moveBy always starts from its opening frame, as docs/FEATURES.md says S1 does.\n\n* fix: count an overlap only past one shared frame, closes #471\n\nA placement covers one frame, and overlappedBases() counted the move that opens on it, so eleven scenes of the visual corpus ran twice for nothing (test/perf/digest.py: apply calls doubled). Two calls must now share more than one frame, as in contendedKeys(): a span's last frame is exclusive, and a move that opens on the last frame the one before writes reads the same base from the cursor and from the frame.\n\n* docs: name what asks for the S1 replay, closes #471\n\ntest/coverage_check.py --pushed asks for a mention of the new public Context.overlappedBases() in docs/*.md.\n\n* test: pin what overlappedBases leaves out, closes #471\n\nThe CI mutant run left one survivor at videocode/context.py:853 (or -> and): no check covered a derived span or a channel that is no base. Two checks now do: a group's chained animations ask for no replay, and two fill ramps on one colour report no overlap. Each half of the condition, removed alone, fails one of them.",
+          "timestamp": "2026-12-03T19:58:38+01:00",
+          "tree_id": "e2b4124597723cc4ccb0a1113e718eaeb54efe06",
+          "url": "https://github.com/anpawo/video-code/commit/d708c9727359e48ee83166dafab601d095f7e796"
+        },
+        "date": 1796324421640,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
