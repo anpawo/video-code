@@ -28,7 +28,7 @@ intro = card(
     "D3 · shot() et cut()",
     "trois plans, chacun dans son bloc",
     "cut(un, deux, trois) : une seule ligne",
-    "chaque plan se range à l'image où le suivant s'ouvre",
+    "crossfade=0.6 : chaque plan se fond dans le suivant",
 )
 
 with shot() as un:
@@ -45,4 +45,4 @@ with shot() as trois:
     Text(text="troisième plan", fontSize=0.9, fillColor=rgba(240, 180, 90)).position(0, 0.2).fadeIn(duration=0.4)
     wait(1.6)
 
-cut(intro, un, deux, trois)
+cut(intro, un, deux, trois, crossfade=0.6)

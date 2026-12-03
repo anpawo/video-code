@@ -30,11 +30,14 @@ with shot() as demo:
 
     barre = Rectangle(width=0.6, height=0.6, fillColor=GREEN_A, strokeColor=TRANSPARENT)
     barre.position(-3, -0.5)
-    barre.moveTo(x=3, duration=3.4, easing=Easing.Linear)
+    barre.moveTo(x=3, duration=6, easing=Easing.Linear)
 
-    music = Sound("test/test.wav")
-    voice = Sound("test/test_speech.wav", start=0.7, trimEnd=1.0)
+    # Un fond de 6 s (trois fois test.wav bout à bout) : la musique s'entend
+    # pleine plus d'une seconde avant la voix et près de deux secondes après.
+    # La barre traverse l'image pendant ces 6 s, et `wait` compte après elle.
+    music = Sound("test/test_music.wav")
+    voice = Sound("test/test_speech.wav", start=1.5)
     music.duck(under=voice, to=0.18, fade=0.25)
-    wait(3.6)
+    wait(0.3)
 
 cut(intro, demo)

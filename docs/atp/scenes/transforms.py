@@ -11,4 +11,4 @@ s.rotateTo(135, start=2.0, duration=1.0, easing=Easing.InOut)
 s.moveTo(y=1.5, start=3.0, duration=0.8)
 
 Text(text="moveTo · scaleTo · rotateTo", fontSize=0.32, fillColor=rgba(150, 156, 170)).position(0, -3)
-wait(4)
+wait(0.4)

@@ -5,8 +5,9 @@ D6 — `BarChart` / `Leaderboard` : le nombre reste sur sa barre.
 
     ./video-code --file docs/by-example/features/bar_chart.py --generate bar_chart.mp4
 
-`grow()` écrit chaque valeur avec la MÊME rampe que sa barre : le nombre monte
-avec le sommet au lieu de rester où il a été posé. C'est le défaut de tous les
+`grow()` déplace chaque nombre avec la MÊME rampe que sa barre : le nombre monte
+avec le sommet au lieu de rester où il a été posé. Il montre sa valeur finale
+dès le départ — il ne compte pas. C'est le défaut de tous les
 graphiques écrits à la main — le nombre est un texte à une place fixe, et dès
 que les barres poussent il se retrouve au milieu de l'une d'elles.
 
@@ -26,8 +27,8 @@ from videocode.template.input.BarChart import Leaderboard
 intro = card(
     "D6 · BarChart et Leaderboard",
     "une barre par ligne de données, triée par valeur",
-    "chaque nombre est écrit avec la MÊME rampe que sa barre",
-    "il monte donc avec le sommet, au lieu de rester posé",
+    "chaque nombre monte avec le sommet de sa barre",
+    "il montre sa valeur finale dès le départ, sans compter",
 )
 
 with shot() as demo:
