@@ -323,9 +323,21 @@ def overlapped(body: str) -> list[dict]:
 
 check("a move that opens while another plays its channel asks for the replay",
       len(overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=0.5, duration=1)")) == 1)
-check("a hand-over on the last frame does not",
+check("a hand-over does not",
       not overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=1, duration=1)"))
+# A span's `last` is exclusive: `moveTo(duration=1)` writes frames 0 to 29, and
+# it has already reached 2 on frame 29 — so a move opening there reads the same
+# base from the cursor and from the frame.
+check("nor one that opens on the last frame the one before writes",
+      not overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=29/30, duration=1)"))
+check("but one frame earlier it does: frame 28 is not yet at 2",
+      len(overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=28/30, duration=1)")) == 1)
 check("nor a move on another channel", not overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(y=1, duration=1)"))
+# Eleven scenes of the visual corpus open a move on their own placement, and
+# counting that ran each of them twice for nothing: test/perf/digest.py saw
+# their apply calls double.
+check("nor a move that opens on the element's own placement",
+      not overlapped("s.position(1, 0)\ns.moveTo(x=2, duration=1)"))
 
 # The machinery underneath, named so the coverage gate sees it used: every verb
 # call records the statements it wrote (`Context.record` via the decorator),

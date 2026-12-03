@@ -839,9 +839,14 @@ class Context:
         that reached back anywhere rebased this `moveBy` to -2, and the same
         scene with that line written the other way left it at 3.
 
-        A hand-over is not an overlap: an animation that opens on the frame the
-        one before it ends reads that end, from the cursor or from the frame
-        alike. Derived spans are ignored, as in `backdatedWrites()`.
+        Two calls must share more than one frame, as in `contendedKeys()`. A
+        call that opens on the last frame the one before writes, or after it,
+        reads that end from the cursor or from the frame alike. A placement
+        covers one frame, so it never shares more, and the same-frame rule
+        makes it the base of what opens on it: eleven scenes of the visual
+        corpus open a move on their own `position()` or `align()`, and
+        counting those ran each of them twice for nothing. Derived spans are
+        ignored, as in `backdatedWrites()`.
         """
         byKey: dict[tuple[int, str], list[dict[str, Any]]] = {}
         for span in Context._callSpans():
@@ -853,7 +858,8 @@ class Context:
         for spans in byKey.values():
             for i, earlier in enumerate(spans):
                 for later in spans[i + 1:]:
-                    if earlier["first"] <= later["first"] < earlier["last"]:
+                    # `last` is exclusive: more than one frame in common.
+                    if earlier["first"] <= later["first"] and earlier["last"] - later["first"] > 1:
                         found.append({"key": later["key"], "input": later["input"],
                                       "a": earlier, "b": later})
         return found
