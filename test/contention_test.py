@@ -276,6 +276,57 @@ PLACED = "\ns = Square(side=1).position(3, 1)\ns.moveBy(x=1, duration=1)"
 check(f"a placement on the opening frame is the base ({xAt(PLACED, 0):.3f})", abs(xAt(PLACED, 0) - 3.0) < 1e-6)
 check(f"so +1 from there lands on 4 ({xAt(PLACED, -1):.3f})", abs(xAt(PLACED, -1) - 4.0) < 1e-6)
 
+# A replay is for the whole scene, so it must not change an element that does
+# not need it (#471). Two squares, independent: `fight` holds a contended
+# `moveBy` — it opens on the same frame as the `moveTo` above it — and `late`
+# holds a line that reaches back. Swapping the two `late` lines used to move
+# the BLUE square: -2.0 when the replay ran, 3.0 when it did not.
+#
+# The value is S1's own rule (docs/FEATURES.md, "The order the lines are typed
+# in does not change the film"): an animation starts from the value its
+# element has on the frame it OPENS, not from where the lines above happened
+# to leave it. The `moveBy` opens on frame 0, where the square is at -3, so
+# +1 lands on -2 — whatever the other square's lines say.
+FIGHT = ("\nfight = Square(side=1).position(-3, 1.5)"
+         "\nfight.moveTo(x=2, duration=1)\nfight.moveBy(x=1, duration=1)"
+         "\nlate = Square(side=1).position(-3, -1.5)")
+LATE_TYPED = FIGHT + "\nlate.moveTo(x=5, start=2, duration=1)\nlate.moveTo(x=2, duration=1)"
+LATE_PLAYED = FIGHT + "\nlate.moveTo(x=2, duration=1)\nlate.moveTo(x=5, start=2, duration=1)"
+
+
+def trackOf(body: str, index: int) -> list[float]:
+    """Where element `index` stands on every frame of the run, from frame 0 to the last."""
+    with contextlib.redirect_stderr(io.StringIO()):
+        execSource("from videocode import *\n" + body + "\nwait(4)\n", "contention_test_two.py")
+    last = max(f for entry in Context.stack.values() for f in entry if f != -1)
+    return [Context.stateAt(index, f)["Position:x"] for f in range(last + 1)]
+
+
+blueTyped, bluePlayed = trackOf(LATE_TYPED, 0), trackOf(LATE_PLAYED, 0)
+check(f"the contended moveBy starts from its opening frame: ends at -2.0 ({blueTyped[-1]:.3f} / {bluePlayed[-1]:.3f})",
+      abs(blueTyped[-1] + 2.0) < 1e-6 and abs(bluePlayed[-1] + 2.0) < 1e-6)
+check("another element's line order does not move it, frame for frame",
+      len(blueTyped) == len(bluePlayed) and max(abs(a - b) for a, b in zip(blueTyped, bluePlayed)) < 1e-9)
+orangeTyped, orangePlayed = trackOf(LATE_TYPED, 1), trackOf(LATE_PLAYED, 1)
+check(f"and the square that reaches back plays the same both ways ({orangeTyped[-1]:.3f} / {orangePlayed[-1]:.3f})",
+      abs(orangeTyped[-1] - 5.0) < 1e-6
+      and max(abs(a - b) for a, b in zip(orangeTyped, orangePlayed)) < 1e-9)
+alone = trackOf("\nfight = Square(side=1).position(-3, 1.5)\nfight.moveTo(x=2, duration=1)\nfight.moveBy(x=1, duration=1)", 0)
+check(f"a contended moveBy alone in its scene ends at -2.0 too ({alone[-1]:.3f})", abs(alone[-1] + 2.0) < 1e-6)
+
+
+def overlapped(body: str) -> list[dict]:
+    with contextlib.redirect_stderr(io.StringIO()):
+        execSource("from videocode import *\n\ns = Square(side=1)\n" + body + "\nwait(4)\n", "contention_test_overlap.py")
+    return Context.overlappedBases()
+
+
+check("a move that opens while another plays its channel asks for the replay",
+      len(overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=0.5, duration=1)")) == 1)
+check("a hand-over on the last frame does not",
+      not overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(x=1, start=1, duration=1)"))
+check("nor a move on another channel", not overlapped("s.moveTo(x=2, duration=1)\ns.moveBy(y=1, duration=1)"))
+
 # The machinery underneath, named so the coverage gate sees it used: every verb
 # call records the statements it wrote (`Context.record` via the decorator),
 # `Context.baseline` freezes what the pass proved, and `Context.rebase` hands

@@ -477,7 +477,11 @@ def _runUntilStable(code, scope, fresh, limit: int = 8) -> Any:
     s'ajouter à la précédente.
     """
     _runOnce(code, scope)
-    if not Context.backdatedWrites():
+    # A line that reaches back is one way to misread a base, a line that opens
+    # while an earlier one still plays the same channel is the other (#471).
+    # Either asks for the replay, so whether an element gets it does not hang
+    # on what ANOTHER element's lines happen to do.
+    if not Context.backdatedWrites() and not Context.overlappedBases():
         return scope
 
     before = _pileup()

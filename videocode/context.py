@@ -822,6 +822,43 @@ class Context:
         return found
 
     @staticmethod
+    def overlappedBases() -> list[dict[str, Any]]:
+        """
+        Statements that open on a base channel while one written before them
+        is still playing there — the other way a cursor reads a base S1 does
+        not give.
+
+        `moveTo(x=2, duration=1)` then `moveBy(x=1, duration=1)`: both open on
+        frame 0, where the element is at -3, but the cursor has already been
+        carried to 2 by the `moveTo`. Read off the cursor, the `moveBy` ends at
+        3; read at the frame it opens, at -2. Only the replay gives the second,
+        so a run that finds one of these asks for it too.
+
+        Nothing else did, and that made one element's film hang on ANOTHER
+        element's lines (#471): the replay is for the whole scene, so a line
+        that reached back anywhere rebased this `moveBy` to -2, and the same
+        scene with that line written the other way left it at 3.
+
+        A hand-over is not an overlap: an animation that opens on the frame the
+        one before it ends reads that end, from the cursor or from the frame
+        alike. Derived spans are ignored, as in `backdatedWrites()`.
+        """
+        byKey: dict[tuple[int, str], list[dict[str, Any]]] = {}
+        for span in Context._callSpans():
+            if span["derived"] or span["key"] not in Context._BASE_KEYS:
+                continue
+            byKey.setdefault((span["input"], span["key"]), []).append(span)
+
+        found: list[dict[str, Any]] = []
+        for spans in byKey.values():
+            for i, earlier in enumerate(spans):
+                for later in spans[i + 1:]:
+                    if earlier["first"] <= later["first"] < earlier["last"]:
+                        found.append({"key": later["key"], "input": later["input"],
+                                      "a": earlier, "b": later})
+        return found
+
+    @staticmethod
     def contendedKeys() -> list[dict[str, Any]]:
         """
         Statements that claim the same CHANNEL, on the same input, over frames
