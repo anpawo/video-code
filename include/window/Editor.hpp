@@ -629,9 +629,12 @@ namespace VC
         // A dock whose tabs are dragged between slots has no other automatic
         // test: without this, "you can move a tab" is a claim nobody can check
         // without a hand on the mouse.
-        void pressKey(const QString& spec);
-        void typeCharacter(QChar c);
-        void hoverAt(const QPointF& pos);
+        // pressKey() — one VC_KEYS spec. Returns an empty string when it acted,
+        // and else why it skipped the spec, which it also writes to stderr:
+        // `tell key` answers with that reason, VC_KEYS goes on to the next spec.
+        QString pressKey(const QString& spec);
+        void    typeCharacter(QChar c);
+        void    hoverAt(const QPointF& pos);
         // `hold` keeps the button down at the end of the walk, which is the only
         // way a scripted run can photograph what a drag shows WHILE it is being
         // dragged — a splitter's size readout exists exactly that long.

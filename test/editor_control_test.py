@@ -138,6 +138,35 @@ try:
         ok, state = tell("state")
         check(f"and state still answers after key with {label}", ok and state.get("file", "").endswith("tour.py"))
 
+    section("key with a spec the editor skips: refused, and the error names it")
+    # pressKey() skipped these with a line on the editor's own stderr, and
+    # control() still answered ok, so the client read that the key was pressed
+    # (#472). Each error names the part that was not understood.
+    for spec, named in (
+        ("Nope", "Nope"),
+        ("Ctrl+", "Ctrl"),
+        ("Click:12", "Click:12"),
+        ("Click:a,b", "Click:a,b"),
+        ("Click:1,b", "Click:1,b"),
+        ("Hover:3", "Hover:3"),
+        ("Drag:1,2,3", "Drag:1,2,3"),
+        ("Text:", "Text:"),
+        ("Eval:(", "Eval:("),
+    ):
+        ok, answer = tell("key", f"spec={spec}")
+        check(f"key spec={spec} is refused and the error names {named} ({answer.get('error')})", not ok and named in answer.get("error", ""))
+        ok, state = tell("state")
+        check(f"and state still answers after key spec={spec}", ok and state.get("file", "").endswith("tour.py"))
+    # No Text: or Click: here: a literal typed into the code pane, which
+    # Ctrl+S then saves, would change the scene file of the repository.
+    with open(SCENE, "rb") as before:
+        scene = before.read()
+    for spec in ("Escape", "Ctrl+S", "Eval:1 + 1"):
+        ok, answer = tell("key", f"spec={spec}")
+        check(f"a spec the editor knows, spec={spec}, still answers ok ({answer})", ok and answer.get("ok") is True)
+    with open(SCENE, "rb") as after:
+        check("and the scene file is as it was", after.read() == scene)
+
     section("quit")
     ok, answer = tell("quit")
     check("quit is acknowledged", ok)
@@ -152,17 +181,19 @@ finally:
     if os.path.exists(SOCKET):
         os.unlink(SOCKET)
 
-section("VC_KEYS with a lone +: skipped, and the next key still lands")
+section("VC_KEYS with a lone + and an unknown name: skipped, and the next key still lands")
 # The scripted path reaches pressKey() without control()'s refusal, so it
-# needs the guard of its own (#468).
+# needs the guard of its own (#468). A skip there is a line on stderr, not
+# the end of the run (#472).
 shot = f"/tmp/videocode-control-keys-{os.getpid()}.png"
 run = subprocess.run(
     ["./video-code", "--editor", "--check-chrome", "--screenshot", shot, "--file", SCENE],
-    env={**os.environ, "VC_KEYS": "+;Escape", "VC_SETTLE": "2500", "VC_DOCK_FILE": f"/tmp/videocode-control-{os.getpid()}.json"},
+    env={**os.environ, "VC_KEYS": "+;Nope;Escape", "VC_SETTLE": "2500", "VC_DOCK_FILE": f"/tmp/videocode-control-{os.getpid()}.json"},
     capture_output=True, text=True, timeout=180,
 )
 check(f"the editor exits cleanly (status {run.returncode})", run.returncode == 0)
 check("it says the + names no key", 'no key in the spec "+"' in run.stderr)
+check("it says Nope is no key it knows", "VC_KEYS: no key named Nope" in run.stderr)
 check("and the key after it is still pressed", "Probed the key Escape" in run.stdout)
 for leftover in (shot, f"/tmp/videocode-control-{os.getpid()}.json"):
     if os.path.exists(leftover):

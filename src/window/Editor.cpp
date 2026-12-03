@@ -44,6 +44,7 @@
 #include <chrono>
 #include <format>
 #include <iostream>
+#include <optional>
 
 #include "agent/AgentSession.hpp"
 #include "compiler/AudioMix.hpp"
@@ -1691,7 +1692,10 @@ QVariantMap VC::Editor::control(const QVariantMap& request)
         const QString spec = request.value("spec").toString();
         if (spec.split('+', Qt::SkipEmptyParts).isEmpty())
             return {{"ok", false}, {"error", "key wants spec=<key>, for example spec=Ctrl+S"}};
-        pressKey(spec);
+        // A spec that pressKey() skips (an unknown name, a Click: without a
+        // point) is refused too, not acknowledged as pressed (#472).
+        if (const QString skipped = pressKey(spec); !skipped.isEmpty())
+            return {{"ok", false}, {"error", skipped}};
         return {{"ok", true}};
     }
     if (verb == QLatin1String("click")) {
@@ -1825,14 +1829,32 @@ void VC::Editor::clickAt(const QPointF& pos)
     std::cout << std::format("Probed a click at ({}, {})\n", pos.x(), pos.y());
 }
 
-void VC::Editor::pressKey(const QString& spec)
+QString VC::Editor::pressKey(const QString& spec)
 {
+    // Every skip says why on stderr, for VC_KEYS, and returns the same reason,
+    // for `tell key`.
+    const auto skip = [](const QString& why) {
+        std::cerr << std::format("VC_KEYS: {}\n", why.toStdString());
+        return why;
+    };
+    // "x,y" as two numbers, or nothing: a bad number was a click at 0.
+    const auto point = [](const QString& text) -> std::optional<QPointF> {
+        const QStringList at = text.split(',', Qt::SkipEmptyParts);
+        if (at.size() != 2)
+            return std::nullopt;
+        bool          okX = false, okY = false;
+        const QPointF where(at[0].toDouble(&okX), at[1].toDouble(&okY));
+        if (!okX || !okY)
+            return std::nullopt;
+        return where;
+    };
+
     const auto roots = _engine.rootObjects();
     if (roots.isEmpty())
-        return;
+        return skip(QStringLiteral("no window to press %1 in").arg(spec));
     auto* window = qobject_cast<QQuickWindow*>(roots.first());
     if (!window)
-        return;
+        return skip(QStringLiteral("no window to press %1 in").arg(spec));
 
     static const QHash<QString, int> named = {
         {"F2", Qt::Key_F2}, {"F12", Qt::Key_F12}, {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down}, {"Return", Qt::Key_Return}, {"Escape", Qt::Key_Escape}, {"Tab", Qt::Key_Tab}, {"Space", Qt::Key_Space}, {"Home", Qt::Key_Home}, {"End", Qt::Key_End}
@@ -1843,10 +1865,11 @@ void VC::Editor::pressKey(const QString& spec)
     // VC_CLICK and VC_KEYS run on their own clocks, so a run that must click
     // after a key cannot say so. Here the order is the list.
     if (spec.startsWith("Click:")) {
-        const QStringList at = spec.mid(6).split(',', Qt::SkipEmptyParts);
-        if (at.size() == 2)
-            clickAt(QPointF(at[0].toDouble(), at[1].toDouble()));
-        return;
+        const auto where = point(spec.mid(6));
+        if (!where)
+            return skip(QStringLiteral("%1 wants Click:x,y").arg(spec));
+        clickAt(*where);
+        return {};
     }
 
     // "Panel:default" — one of the shell's own menu actions, IN THE SEQUENCE.
@@ -1858,7 +1881,7 @@ void VC::Editor::pressKey(const QString& spec)
     // "Menu:1" — ⌘1 through the native menu bar, the only road it takes on macOS.
     if (spec.startsWith("Menu:")) {
         std::cout << std::format("Probed the menu key ⌘{} → {}\n", spec.mid(5).toStdString(), sendMenuKey(spec.mid(5)) ? "taken" : "nobody");
-        return;
+        return {};
     }
 
     if (spec.startsWith("Panel:")) {
@@ -1882,7 +1905,7 @@ void VC::Editor::pressKey(const QString& spec)
         else
             Q_EMIT dockPanelToggled(which);
         std::cout << std::format("Probed the panel {}\n", which.toStdString());
-        return;
+        return {};
     }
 
     // "Hover:x,y" — the pointer coming to rest somewhere, in the sequence.
@@ -1892,14 +1915,13 @@ void VC::Editor::pressKey(const QString& spec)
     // pointer. Sent twice, a pixel apart, for the same reason as VC_HOVER: one
     // move says the pointer is passing through, two say it stopped.
     if (spec.startsWith("Hover:")) {
-        const QStringList at = spec.mid(6).split(',', Qt::SkipEmptyParts);
-        if (at.size() == 2) {
-            const QPointF where(at[0].toDouble(), at[1].toDouble());
-            hoverAt(where);
-            hoverAt(where + QPointF(1, 0));
-            std::cout << std::format("Probed a hover at ({}, {})\n", where.x(), where.y());
-        }
-        return;
+        const auto where = point(spec.mid(6));
+        if (!where)
+            return skip(QStringLiteral("%1 wants Hover:x,y").arg(spec));
+        hoverAt(*where);
+        hoverAt(*where + QPointF(1, 0));
+        std::cout << std::format("Probed a hover at ({}, {})\n", where->x(), where->y());
+        return {};
     }
 
     // "Drag:x1,y1,x2,y2" (or "…,hold") — a drag, IN THE SEQUENCE.
@@ -1909,25 +1931,27 @@ void VC::Editor::pressKey(const QString& spec)
     // so — the drag would land before the panel exists.
     if (spec.startsWith("Drag:")) {
         const QStringList at = spec.mid(5).split(',', Qt::SkipEmptyParts);
-        if (at.size() >= 4) {
-            // Anything after the four numbers is a flag: "hold" to keep the
-            // button down at the end, "cmd" or "shift" to drag with the
-            // modifier held — which is a different gesture, not the same one
-            // done differently.
-            bool                  hold = false;
-            Qt::KeyboardModifiers modifiers = Qt::NoModifier;
-            for (int i = 4; i < at.size(); ++i) {
-                const QString flag = at[i].trimmed();
-                if (flag == QStringLiteral("hold"))
-                    hold = true;
-                else if (flag == QStringLiteral("cmd"))
-                    modifiers |= Qt::ControlModifier;
-                else if (flag == QStringLiteral("shift"))
-                    modifiers |= Qt::ShiftModifier;
-            }
-            dragProbe(QPointF(at[0].toDouble(), at[1].toDouble()), QPointF(at[2].toDouble(), at[3].toDouble()), hold, modifiers);
+        const auto        from = at.size() >= 4 ? point(at[0] + ',' + at[1]) : std::nullopt;
+        const auto        to = at.size() >= 4 ? point(at[2] + ',' + at[3]) : std::nullopt;
+        if (!from || !to)
+            return skip(QStringLiteral("%1 wants Drag:x1,y1,x2,y2").arg(spec));
+        // Anything after the four numbers is a flag: "hold" to keep the
+        // button down at the end, "cmd" or "shift" to drag with the
+        // modifier held — which is a different gesture, not the same one
+        // done differently.
+        bool                  hold = false;
+        Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+        for (int i = 4; i < at.size(); ++i) {
+            const QString flag = at[i].trimmed();
+            if (flag == QStringLiteral("hold"))
+                hold = true;
+            else if (flag == QStringLiteral("cmd"))
+                modifiers |= Qt::ControlModifier;
+            else if (flag == QStringLiteral("shift"))
+                modifiers |= Qt::ShiftModifier;
         }
-        return;
+        dragProbe(*from, *to, hold, modifiers);
+        return {};
     }
 
     // "Eval:agentBrief()" — a QML expression, run against the root window and
@@ -1943,7 +1967,10 @@ void VC::Editor::pressKey(const QString& spec)
                                    : QString::fromUtf8(QJsonDocument(QJsonArray{QJsonValue::fromVariant(value)})
                                                            .toJson(QJsonDocument::Compact));
         std::cout << std::format("Probed the expression {} → {}\n", spec.mid(5).toStdString(), shown.toStdString());
-        return;
+        // Printed above all the same: the probes read stdout, not the answer.
+        if (expression.hasError())
+            return skip(QStringLiteral("%1 failed: %2").arg(spec, shown));
+        return {};
     }
 
     // "Text:hello" — a literal, so a scripted run can put the keys of a name
@@ -1951,20 +1978,20 @@ void VC::Editor::pressKey(const QString& spec)
     // list. Ordering is the whole point: VC_TYPE runs on its own clock.
     if (spec.startsWith("Text:")) {
         const QString literal = spec.mid(5);
+        if (literal.isEmpty())
+            return skip(QStringLiteral("%1 wants Text:<literal>").arg(spec));
         for (const QChar c : literal)
             typeCharacter(c);
         std::cout << std::format("Probed the text {}\n", literal.toStdString());
-        return;
+        return {};
     }
 
     Qt::KeyboardModifiers modifiers = Qt::NoModifier;
     QStringList           parts = spec.split('+', Qt::SkipEmptyParts);
     // "" and "+" split to nothing, and takeLast() on an empty list crashes
     // the editor (#468). VC_KEYS skips empty entries but not a lone "+".
-    if (parts.isEmpty()) {
-        std::cerr << std::format("VC_KEYS: no key in the spec \"{}\"\n", spec.toStdString());
-        return;
-    }
+    if (parts.isEmpty())
+        return skip(QStringLiteral("no key in the spec \"%1\"").arg(spec));
     const QString name = parts.takeLast();
     for (const QString& part : parts) {
         if (part == "Meta") modifiers |= Qt::MetaModifier;
@@ -1979,10 +2006,8 @@ void VC::Editor::pressKey(const QString& spec)
     if (key == 0 && name.size() == 1)
         key = name.toUpper().at(0).unicode();
 
-    if (key == 0) {
-        std::cerr << std::format("VC_KEYS: no key named {}\n", name.toStdString());
-        return;
-    }
+    if (key == 0)
+        return skip(QStringLiteral("no key named %1").arg(name));
 
     // With the character the key would have produced, when it has one. A
     // textless QKeyEvent is a key no text editor can insert, so a probe that
@@ -2001,6 +2026,7 @@ void VC::Editor::pressKey(const QString& spec)
     QCoreApplication::sendEvent(window, &press);
     QCoreApplication::sendEvent(window, &release);
     std::cout << std::format("Probed the key {}\n", spec.toStdString());
+    return {};
 }
 
 void VC::Editor::typeCharacter(QChar c)
