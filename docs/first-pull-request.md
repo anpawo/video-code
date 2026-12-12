@@ -4,7 +4,7 @@ A pull request (PR) asks the Video-Code team to review a change you made. For th
 
 ## 1. Pick one issue and claim it
 
-Sign in to GitHub. Open the [starter issues](https://github.com/anpawo/video-code/issues?q=is%3Aissue%20label%3Agood-first-issue%20created%3A2026-12-12) and try [issue #480](https://github.com/anpawo/video-code/issues/480), the Square example. Check the status, assignee, comments and linked PRs. If the issue is closed or someone has started, pick another open task. Use its number, file and checks throughout. For a Python test, follow the setup and test command in that issue.
+Sign in to GitHub. Open the [starter issues](https://github.com/anpawo/video-code/issues?q=is%3Aissue%20state%3Aopen%20label%3Agood-first-issue) and try [issue #480](https://github.com/anpawo/video-code/issues/480), the Square example. Check the status, assignee, comments and linked PRs. If the issue is closed or someone has started, pick another open task. Use its number, file and checks throughout. For a Python test, follow the setup and test command in that issue.
 
 Leave a comment such as “I’d like to work on this. I’ll check the Square example against the Python constructor.” Read **What** and **How** before editing.
 
