@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796324422093,
+  "lastUpdate": 1797101980080,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -3091,6 +3091,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/d708c9727359e48ee83166dafab601d095f7e796"
         },
         "date": 1796324421640,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "112256146+anpawo@users.noreply.github.com",
+            "name": "Marius Rousset",
+            "username": "anpawo"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "efa5e8a6b99d4212ea3c36abd7536d5be0f1fdfd",
+          "message": "Merge pull request #488 from anpawo/docs/487-first-pull-request\n\ndocs: guide new contributors through their first pull request",
+          "timestamp": "2026-12-12T19:58:05+01:00",
+          "tree_id": "6dc26632ea6b4f762837083ffa6c9d6c557553d3",
+          "url": "https://github.com/anpawo/video-code/commit/efa5e8a6b99d4212ea3c36abd7536d5be0f1fdfd"
+        },
+        "date": 1797101979623,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
