@@ -508,6 +508,109 @@ def removeCallSpan(
     return receiverEnd, end, ""
 
 
+def _names(tree: ast.AST) -> set[str]:
+    """Every name the file binds or reads, so a new one can avoid them all."""
+    taken: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            taken.add(node.id)
+        elif isinstance(node, ast.arg):
+            taken.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            taken.add(node.name)
+        elif isinstance(node, ast.alias):
+            taken.add((node.asname or node.name).split(".")[0])
+    return taken
+
+
+def duplicateSpan(source: str, line: int) -> tuple[int, int, str] | str | None:
+    """
+    The statement that made an element, written a second time right under it.
+
+    What ⌘D on a clip writes. The copy is the original's lines verbatim —
+    indentation, chain and trailing comment included — so it makes the same
+    thing at the same moment, under a name of its own, and the timeline gives
+    it a lane of its own:
+
+        title = Text("Hello").fadeIn()
+        title2 = Text("Hello").fadeIn()
+
+    The name is the original's with a number after it, the first one nothing in
+    the file already uses; a number already there is counted on from rather
+    than doubled, so `title2` gives `title3`, not `title22`. A statement that
+    names nothing — `Circle().fadeIn()` — is copied as it is.
+
+    Answered as an insertion: an empty range at the start of the line under the
+    statement, and the text that goes there.
+
+    A sentence when the statement is not one a copy can be made of without
+    guessing: it shares its line with another (`a = X(); b = Y()`), it gives
+    the value to several names or to something that is not a plain name, or it
+    is a block (`for`, `if`, `def`), whose header is not an element. `None`
+    when no statement is on that line at all.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+
+    # The innermost statement covering the line: inside a loop, the line that
+    # makes the element and not the loop around it. The walk goes level by
+    # level, so the last one it reaches is the innermost — and, of two sharing
+    # the line, the second, which is refused below like the first would be.
+    statement: ast.stmt | None = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.stmt) and node.lineno <= line <= (node.end_lineno or node.lineno):
+            statement = node
+    if statement is None:
+        return None
+
+    if not isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr)):
+        return f"line {line} is a block, not the line that makes an element — copy it in the code"
+
+    target: ast.expr | None = None
+    if isinstance(statement, ast.Assign):
+        if len(statement.targets) != 1 or not isinstance(statement.targets[0], ast.Name):
+            return f"line {line} does not give its value to one plain name — copy it in the code"
+        target = statement.targets[0]
+    elif isinstance(statement, ast.AnnAssign):
+        if not isinstance(statement.target, ast.Name) or statement.value is None:
+            return f"line {line} makes nothing to copy"
+        target = statement.target
+
+    offsets = _offsets(source)
+    first = statement.lineno
+    last = statement.end_lineno or statement.lineno
+    lineStart = offsets[first]
+    # `_offsets` has an entry past the last line, so the line under the
+    # statement always has a start — the end of the file when there is none.
+    lineEnd = offsets[last + 1]
+    start, end = _span(source, statement)
+
+    # Alone on its lines, or the copy would carry a statement that is not this
+    # element's — or cut one in half.
+    after = source[end:lineEnd].strip()
+    if source[lineStart:start].strip() != "" or (after != "" and not after.startswith("#")):
+        return f"line {line} holds more than one statement — copy it in the code"
+
+    copied = source[lineStart:lineEnd]
+    if target is not None:
+        assert isinstance(target, ast.Name)
+        stem = target.id.rstrip("0123456789") or target.id
+        taken = _names(tree)
+        n = int(target.id[len(stem) :]) + 1 if target.id != stem else 2
+        while f"{stem}{n}" in taken:
+            n += 1
+        nameStart, nameEnd = _span(source, target)
+        copied = copied[: nameStart - lineStart] + f"{stem}{n}" + copied[nameEnd - lineStart :]
+
+    # The last line of a file need not end with a newline; the copy must not
+    # be glued onto it.
+    if not copied.endswith("\n"):
+        return lineEnd, lineEnd, "\n" + copied
+    return lineEnd, lineEnd, copied
+
+
 def waitLinkSpan(
     source: str,
     line: int,

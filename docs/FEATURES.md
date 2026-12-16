@@ -1127,6 +1127,27 @@ them.
 `tell state` says whether they are on (`guides`) and the frame (`frame`), so a
 screenshot's rectangles are not mistaken for the scene's.
 
+### Duplicating a clip — `⌘D`
+
+`⌘D` (Premiere's and Final Cut's key, rebindable on the keyboard board) copies
+the line that made the selected clip right under it, with a number after its
+name, and the copy is selected. The timeline is a view of the code, so this is
+the edit a person would have typed:
+
+```python
+title = Text("Hello").fadeIn()
+title2 = Text("Hello").fadeIn()   # written by ⌘D on the title clip
+```
+
+The copy makes the same thing at the same moment, on a lane of its own; one
+`⌘Z` takes it back. The name is the first free one: `title2` gives `title3`,
+not `title22`, and a statement that names nothing is copied as it is. Only the
+statement is copied — a later `title.hide()` on a line of its own stays the
+original's. A line that holds two statements, gives its value to several names,
+or opens a block is refused in words, and so is a clip whose line is in another
+file. The edit is `duplicateSpan` in `videocode/edit.py`. The key stands down
+while the caret is in the code pane.
+
 ### Reading the editor from outside — `tell verify`
 
 ```bash

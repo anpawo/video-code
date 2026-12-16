@@ -90,6 +90,8 @@ QtObject {
         { id: "markOut",     label: "Mark out",           where: "Transport", only: "outside the code pane" },
         { id: "clearMarks",  label: "Clear the range",    where: "Transport", only: "outside the code pane" },
         { id: "zoomFit",     label: "Zoom to fit",        where: "Timeline",  only: "outside the code pane" },
+        { id: "duplicate",   label: "Duplicate the clip", where: "Timeline",  only: "outside the code pane",
+          says: ["Its line, copied under it with a new name."] },
         // Premiere's key for the same overlay. Bare, so a caret in the code
         // pane keeps it: an apostrophe is something a scene is written with.
         { id: "safeMargins", label: "Safe margins",       where: "Transport", only: "outside the code pane",
@@ -135,6 +137,7 @@ QtObject {
         "markOut":    "O",
         "clearMarks": "Shift+X",
         "zoomFit":    "Shift+Z",
+        "duplicate":  "Cmd+D",
         "safeMargins": "'",
         "redo":       "Cmd+Y",
         "moveUp":     "Cmd+↑",
