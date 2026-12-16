@@ -582,7 +582,9 @@ def duplicateSpan(source: str, line: int) -> tuple[int, int, str] | str | None:
     first = statement.lineno
     last = statement.end_lineno or statement.lineno
     lineStart = offsets[first]
-    lineEnd = offsets[last + 1] if last + 1 < len(offsets) else len(source)
+    # `_offsets` has an entry past the last line, so the line under the
+    # statement always has a start — the end of the file when there is none.
+    lineEnd = offsets[last + 1]
     start, end = _span(source, statement)
 
     # Alone on its lines, or the copy would carry a statement that is not this
