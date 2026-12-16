@@ -176,6 +176,18 @@ with its waveform inside it — never split across two lanes. The playhead is th
 orange line; the zoom slider sits beside the panel's name rather than taking a
 strip of its own.
 
+### Markers — every moment the scene named
+
+Every `timestamp()` of the scene, in the order the film reaches them, with its
+time beside it — the ruler shows only the stretch the zoom leaves on screen and
+cuts a name short when two flags stand close; the list shows them all, whole. A
+click on a line puts the playhead on that marker and stops play, as ⇧← / ⇧→ do;
+the line the playhead is in is lit. A marker given a colour —
+`timestamp("the drop", color=RED_A)` — wears it here and on the ruler, as its
+flag; one given none keeps the ruler's ink. It is a tab beside the timeline in
+Video Coding and beside the Inspector in Normal Editing, and in View → Docks
+everywhere.
+
 ### Media — the bin
 
 Two shapes, chosen in Settings or from the slot's ⋯ menu:
@@ -259,7 +271,7 @@ terminal, and the same one a test uses:
 
 ```
 ./video-code tell state                       # where the author is, as JSON
-./video-code tell seek at=2.5                 # or at=<timestamp name>
+./video-code tell seek at=2.5                 # or at=<timestamp name>, as a Markers line does
 ./video-code tell select line=62              # or index= / name=
 ./video-code tell run                         # re-run the scene, answer with state
 ./video-code tell open file=scene.py
@@ -277,7 +289,7 @@ silences it.
 One JSON object per line in, one out, `ok` always set; the exit status follows
 it, so calls chain with `&&`. `state` carries the file, the caret, the
 selection with its effects, the playhead, the last run and its warnings, and
-the markers — what the `<editor>` block in front of every agent question says,
+the markers with their colour (`null` when the scene gave none) — what the `<editor>` block in front of every agent question says,
 as data. `brief` returns that block as text, `elements` every row of the
 timeline. Edits are not verbs on purpose: the file is the scene, and an agent
 edits the file; `run` then `seek` to what it changed is how it shows its work.

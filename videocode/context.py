@@ -163,7 +163,7 @@ class Wait(StackAction):
 
 
 class Timestamp(StackAction):
-    def __init__(self, name: str, time: int, file: str = "", line: int = 0):
+    def __init__(self, name: str, time: int, file: str = "", line: int = 0, color: str | None = None):
         self.action = self.__class__.__name__
         self.name = name
         self.time = time
@@ -171,6 +171,9 @@ class Timestamp(StackAction):
         # something on the timeline to light and to play from.
         self.file = file
         self.line = line
+        # The flag's colour on the ruler, as "#rrggbb"; None draws it in the
+        # ruler's own ink, as every marker was drawn before it could be told.
+        self.color = color
 
 
 # The library's own directory, with the trailing separator. Recomputed on every
@@ -1039,9 +1042,42 @@ def freeze(n: sec = 0) -> None:
     wait(n, stop=tuple(Clock))
 
 
-def timestamp(name: str) -> None:
+def timestamp(name: str, *, color: rgba | str | None = None) -> None:
+    """
+    Name this moment of the scene: a flag on the editor's ruler, a line in its
+    Markers pane, a stop for the marker keys, a chapter of the render, and a
+    name `--from`, `--to` and `--at` accept::
+
+        timestamp("the opening")
+        timestamp("the drop", color=RED_A)
+        timestamp("the outro", color="#58C4DD")
+
+    `color` paints the flag and its line in the Markers pane — an `rgba` or a
+    `"#RRGGBB"`, what every colour here takes. A flag is one colour, so its
+    alpha is not read and a gradient is refused. Without it the flag keeps the
+    ruler's ink.
+    """
     caller = sys._getframe(1)
-    Context.events.append(Timestamp(name, Context.cursor, caller.f_code.co_filename, caller.f_lineno))
+    Context.events.append(Timestamp(name, Context.cursor, caller.f_code.co_filename, caller.f_lineno, _flagColor(color)))
+
+
+_HEX_COLOR = re.compile(r"#?[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")
+
+
+def _flagColor(color: rgba | str | None) -> str | None:
+    """`timestamp(color=…)` as the "#rrggbb" the editor paints, or None."""
+    if color is None:
+        return None
+    # Checked before `rgba` reads it: `rgba("#FFFFF")` takes the lone last F as
+    # the blue and answers a colour nobody wrote, and "red" dies on int().
+    if isinstance(color, str):
+        if not _HEX_COLOR.fullmatch(color):
+            raise ValueError(f"timestamp(color={color!r}) — a colour is an rgba like RED_A, or \"#RRGGBB\"")
+        color = rgba(color)
+    # `type`, not `isinstance`: a gradient IS an rgba, and has no r, g or b.
+    if type(color) is not rgba:
+        raise TypeError(f"timestamp(color=…) wants one colour — an rgba or \"#RRGGBB\" — not a {type(color).__name__}")
+    return f"#{color.r:02x}{color.g:02x}{color.b:02x}"
 
 
 class shot:

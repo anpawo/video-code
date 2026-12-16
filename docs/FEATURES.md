@@ -443,6 +443,13 @@ Every `Input` (shape, text, group, ...) has:
 - `wait(seconds)`, `waitTo(frame)`, `waitFor(otherInput)`, `flush()` —
   sequencing helper, see `Curve.animate()` / `Box`/chains in `chess.py`
   for usage patterns
+- `timestamp(name, color=None)` — name this moment: a flag on the editor's
+  ruler, a line in its Markers pane (a click goes there), a stop for ⇧← / ⇧→,
+  a chapter of the render, and a name `--from` / `--to` / `--at` accept.
+  `color=` paints the flag and its line — an `rgba` (`RED_A`, `rgba(…)`) or a
+  `"#RRGGBB"`, the `#` optional; one colour, so the alpha is not read and a
+  gradient or anything else is refused on its line. Without it the flag keeps
+  the ruler's ink.
 - `apply(*shaders, start, duration, offset)` — low-level: push raw
   `IShader`s onto the action stack (everything above is sugar over this)
 - `with shot() as intro:` / `cut(intro, body, credits)` — name a stretch of the

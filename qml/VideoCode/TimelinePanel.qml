@@ -1199,6 +1199,11 @@ Item {
             // is a note the author left, so it reads a step above the second
             // stamps and stays under everything that has a colour.
             //
+            // Unless the author gave it one: `timestamp("drop", color=RED_A)`
+            // is then the author's claim, not the timeline's, and the flag and
+            // its stem wear it. The name stays in ink, to stay readable on the
+            // rail whatever the colour.
+            //
             // The name gives way to the next flag rather than running under
             // it: two names on top of each other are no name at all.
             Repeater {
@@ -1211,6 +1216,8 @@ Item {
                     x: modelData.at * root.pxPerSecond
                     width: 1
                     height: ruler.height
+                    readonly property color ink: flag.modelData.color !== undefined && flag.modelData.color.length > 0
+                                                 ? flag.modelData.color : Theme.inkDim
                     // How much of the name fits: the gap to the next flag, less
                     // the 10 px this one is offset by and 6 px of air before
                     // the next triangle. Without that air the last letter and
@@ -1226,23 +1233,13 @@ Item {
                         width: 1
                         height: ruler.height - 2
                         y: 2
-                        color: Qt.alpha(Theme.inkDim, 0.5)
+                        color: Qt.alpha(flag.ink, 0.5)
                     }
 
-                    Canvas {
+                    MarkerFlag {
                         x: 1; y: ruler.height - 13
                         width: 6; height: 7
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            ctx.fillStyle = Theme.inkDim;
-                            ctx.beginPath();
-                            ctx.moveTo(0, 0);
-                            ctx.lineTo(width, height / 2);
-                            ctx.lineTo(0, height);
-                            ctx.closePath();
-                            ctx.fill();
-                        }
+                        ink: flag.ink
                     }
 
                     Text {

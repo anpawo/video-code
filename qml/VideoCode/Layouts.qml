@@ -84,6 +84,8 @@ QtObject {
             // WHOLE width underneath, with the bin as a tab behind it: time is
             // the one thing here whose meaning is horizontal, and a bin sharing
             // that row would take from the only pane that needs the width.
+            // The Markers list is the third tab there: it is the timeline's
+            // moments, read as a list.
             return {
                 t: "x", id: "c-root", dir: "v", size: 1, nodes: [
                     {
@@ -100,7 +102,7 @@ QtObject {
                             }
                         ]
                     },
-                    { t: "s", id: "c-time", keys: ["timeline", "media"], current: 0, size: 0.37 }
+                    { t: "s", id: "c-time", keys: ["timeline", "media", "markers"], current: 0, size: 0.37 }
                 ]
             };
 
@@ -129,12 +131,13 @@ QtObject {
         // the work where the scene is already written. It is one tick away in
         // View → Docks, and Video Coding is the arrangement built around it.
         // The agent stands behind the files, where it costs nothing until it is
-        // asked something.
+        // asked something; the Markers list beside the Inspector, where a cut
+        // looks for the moment to go to — Premiere keeps it in the same place.
         return {
             t: "x", id: "e-root", dir: "v", size: 1, nodes: [
                 {
                     t: "x", id: "e-top", dir: "h", size: 0.63, nodes: [
-                        { t: "s", id: "e-media", keys: ["media", "inspector", "agent"], current: 0, size: 0.22 },
+                        { t: "s", id: "e-media", keys: ["media", "inspector", "markers", "agent"], current: 0, size: 0.22 },
                         { t: "s", id: "e-stage", keys: ["preview"], current: 0, size: 0.78 }
                     ]
                 },
