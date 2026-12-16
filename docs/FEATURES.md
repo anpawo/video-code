@@ -132,6 +132,31 @@ file; no heavy deps. **Cons**: it detects *transients* (drum hits, clicks),
 not musical meter — no BPM/downbeat awareness, so legato music without sharp
 attacks won't produce beats.
 
+### Music timing (`beats`)
+
+```python
+music = Sound("music.mp3")
+logo = Circle(radius=0.9, fillColor=rgba(255, 150, 40))
+for t in beats(music):                    # seconds of the FILM
+    logo.apply(pulse(scale=1.3, duration=0.3), at=t)
+```
+
+How: decodes the track once with ffmpeg, reads its tempo off the onset
+envelope (autocorrelation, between 40 and 240 BPM, leaning to 120), lays one
+steady grid on the strong hits, then lets each beat follow the music over the
+two bars around it. Returns the beats as seconds of the film, rounded to the
+millisecond, for `at=`: a `Sound` places them where it plays and cuts them
+where it is trimmed; a path (`beats("music.mp3")`) places them at the script's
+cursor, like a `Sound` written on that line, without adding it to the mix.
+`bpm=` sets the tempo when the guess halves or doubles it; `beats(music)[::4]`
+is one beat a bar when the track opens on a downbeat. Same input, same list,
+every run; nothing reaches the renderer but the times you schedule.
+**`beats()` vs `sound.beats()`**: a pulse versus a list of hits — `beats()`
+keeps beating through a quiet bar and ignores the snare between two beats;
+`sound.beats()` fires on every attack and only there. **Cons**: a tempo that
+changes outright (live recording, rubato) is not followed; no downbeat or bar
+detection. Needs numpy and ffmpeg, only in the scenes that call it.
+
 ### Auto-captions (`sound.transcribe`)
 
 ```python
