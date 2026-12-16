@@ -148,6 +148,7 @@ try:
         ("Click:12", "Click:12"),
         ("Click:a,b", "Click:a,b"),
         ("Click:1,b", "Click:1,b"),
+        ("Click:1,2,alt", "Click:1,2,alt"),
         ("Hover:3", "Hover:3"),
         ("Drag:1,2,3", "Drag:1,2,3"),
         ("Text:", "Text:"),
