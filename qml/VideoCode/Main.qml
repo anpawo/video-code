@@ -218,6 +218,36 @@ ApplicationWindow {
     }
     onSelectedElementChanged: Qt.callLater(holdSelection)
 
+    // The clips picked by hand on the timeline, by element index: a click picks
+    // one, ⇧-click one more or one less. Apart from the selection, which always
+    // lands somewhere (holdSelection): ⌫ must only remove what a hand chose.
+    // `picksAmong` is how many elements the scene had when they were picked —
+    // an index means another clip once that changes, so they are dropped then.
+    property var picks: []
+    property int picksAmong: 0
+    readonly property var pickedIndexes: picksAmong === shownScene.elements.length
+                                         ? picks.filter((index) => index >= 0 && index < picksAmong) : []
+    // Selecting anything else — Escape, the code pane, `tell select` — lets
+    // the picks go: a group nobody can see is a group nobody meant.
+    onSelectedIndexChanged: {
+        if (picks.indexOf(selectedIndex) < 0)
+            picks = [];
+    }
+
+    function pickClip(index, more) {
+        const had = app.pickedIndexes;
+        const next = !more ? [index]
+                   : had.indexOf(index) >= 0 ? had.filter((one) => one !== index) : had.concat([index]);
+        app.picksAmong = shownScene.elements.length;
+        // The picks first: the selection that follows is one of them, and
+        // would otherwise let them go.
+        app.picks = next;
+        if (next.length > 0 && (!more || next.indexOf(app.selectedIndex) < 0 || had.indexOf(index) < 0))
+            app.selectedIndex = next[next.length - 1];
+        if (more && next.length > 1)
+            source.say(next.length + " clips picked — drag one to move them together, ⌫ removes them");
+    }
+
     // ── The dock ──────────────────────────────────────────────────────────
     // Panels are created once, below, and never move house: a slot is told which
     // keys it holds and reparents those items into itself. Everything about the
@@ -2818,6 +2848,51 @@ ApplicationWindow {
         return true;
     }
 
+    // ⌫ on the timeline: the picked clips go, and every line about them with
+    // them — the line that makes each one and each line that starts from its
+    // name (removeElementsSpan). One range, so one ⌘Z puts them all back.
+    // Refused in words, nothing removed, while a line that stays still reads
+    // one of those names — and taken back if the scene no longer runs.
+    function removeClips() {
+        const picked = app.pickedIndexes.map((index) => shownScene.elements[index]);
+        if (picked.length === 0) {
+            source.say("click a clip to pick it — ⇧-click picks several, ⌫ removes them");
+            return false;
+        }
+        // Named as the timeline names them: `square`, or the class when the
+        // line gives it no name.
+        const names = picked.map((element) => app.labelFor({ file: element.file, line: element.line, kind: element.cls }));
+        const said = names.filter((name, i) => names.indexOf(name) === i).join(", ");
+        for (const element of picked) {
+            if (element.line === undefined || element.line <= 0) {
+                source.say("no line of the scene makes " + element.n + " — nothing removed");
+                return false;
+            }
+            if (!app.ownsLine(element.file))
+                return false;
+        }
+
+        const span = Shell.removeElementsSpan(source.text, picked.map((element) => element.line), names);
+        if (!span.ok) {
+            source.say(span.message.length > 0 ? span.message : "could not remove " + said);
+            return false;
+        }
+        const before = source.text;
+        if (!source.replaceRange(span.start, span.end, span.text))
+            return false;
+        app.executeScene();
+        if (execState !== "fresh") {
+            app.rewind(before);
+            app.executeScene();
+            source.say("the scene stops without " + said + " — nothing removed");
+            return false;
+        }
+        app.picks = [];
+        app.selectedIndex = -1;
+        source.say("removed " + said + " · ⌘Z to put " + (picked.length > 1 ? "them" : "it") + " back");
+        return true;
+    }
+
     // ── The eye and the speaker of a track head ───────────────────────────
     // A Premiere gesture, written as code: the eye puts `.opacity(0)` straight
     // after the call that made the element, the speaker `.mute()`, and a second
@@ -3007,16 +3082,21 @@ ApplicationWindow {
         return element.n + " is a template — its timing is its own values, in the Inspector";
     }
 
-    function gesture(element, edge, value, push) {
-        if (element.kind === "template") {
-            source.say(app.templateTimed(element));
+    // `group` is every picked clip when the body in the hand was one of them:
+    // they all move by the same seconds, and each gap one of them pushes gives
+    // the time back in turn — the earliest first, one ⌘Z for the lot.
+    function gesture(element, edge, value, push, group) {
+        const moving = edge === "body" && group !== undefined && group.length > 1 ? group : [element];
+        const template = moving.find((one) => one.kind === "template");
+        if (template !== undefined) {
+            source.say(app.templateTimed(template));
             return;
         }
         const before = source.text;
         const fps = execFps > 0 ? execFps : 30;
         const was = (liveScene.waits !== undefined ? liveScene.waits : [])
                     .map((gap) => ({ at: Math.round(gap.at * fps), frames: Math.round(gap.d * fps) }));
-        const write = (to) => edge === "body" ? app.moveElement(element, to) : app.trimElement(element, edge, to);
+        const write = (to) => edge === "body" ? app.moveElements(moving, to) : app.trimElement(element, edge, to);
 
         write(value);
         if (source.text === before || push)
@@ -3024,20 +3104,29 @@ ApplicationWindow {
 
         // More than the gap holds: as far as it goes, and no further. Asked
         // again rather than computed once — a `.wait()` counts whole frames.
-        let owed = app.owedBy(was);
-        for (let tries = 0; owed !== null && owed.left < 0 && tries < 3; ++tries) {
-            value += owed.left / fps;
-            const went = edge === "body" ? value : value - element.l - (edge === "out" ? element.d : 0);
-            app.rewind(before);
-            if (went < 0.02) {
-                app.executeScene();
-                source.say("the wait() on line " + owed.line + " has no time left to give — ⌘ pushes what follows instead");
-                return;
+        // A gap given back still STARTS late, so the next one is looked for
+        // after it (`from`), and a group short of time starts over shorter.
+        let from = 0;
+        let given = 0;
+        let tries = 0;
+        let owed = app.owedBy(was, from);
+        while (owed !== null && given < moving.length) {
+            if (owed.left < 0 && tries < 3) {
+                ++tries;
+                value += owed.left / fps;
+                const went = edge === "body" ? value : value - element.l - (edge === "out" ? element.d : 0);
+                app.rewind(before);
+                if (went < 0.02) {
+                    app.executeScene();
+                    source.say("the wait() on line " + owed.line + " has no time left to give — ⌘ pushes what follows instead");
+                    return;
+                }
+                write(value);
+                from = 0;
+                given = 0;
+                owed = source.text === before ? null : app.owedBy(was, from);
+                continue;
             }
-            write(value);
-            owed = source.text === before ? null : app.owedBy(was);
-        }
-        if (owed !== null) {
             const span = owed.left < 0 ? { ok: false }
                        : Shell.positionalSpan(source.text, owed.line, "wait", 0, app.plain(Math.ceil(owed.left / fps * 100 - 1e-6) / 100));
             if (!span.ok) {
@@ -3046,23 +3135,30 @@ ApplicationWindow {
                 source.say("the wait() on line " + owed.line + " cannot give that time back — ⌘ pushes what follows instead");
                 return;
             }
+            // Folded before the next write, so that rewind() — four steps at
+            // most — always reaches `before`.
+            if (given > 0)
+                app.asOneEdit(before);
             source.replaceRange(span.start, span.end, span.text);
             app.executeScene();
+            ++given;
+            from = owed.index + 1;
+            owed = given < moving.length ? app.owedBy(was, from) : null;
         }
         app.asOneEdit(before);
     }
 
-    // The first gap a write moved, and the frames it would have left once it
-    // has given the move back. Null when no gap moved: nothing was pushed.
-    function owedBy(was) {
+    // The first gap from `from` on that a write moved, and the frames it would
+    // have left once it has given the move back. Null when none moved.
+    function owedBy(was, from) {
         const fps = execFps > 0 ? execFps : 30;
         const now = liveScene.waits !== undefined ? liveScene.waits : [];
         if (now.length !== was.length)
             return null;
-        for (let i = 0; i < now.length; ++i) {
+        for (let i = from; i < now.length; ++i) {
             const moved = Math.round(now[i].at * fps) - was[i].at;
             if (moved !== 0)
-                return { line: now[i].line, left: was[i].frames - moved };
+                return { line: now[i].line, left: was[i].frames - moved, index: i };
         }
         return null;
     }
@@ -3277,6 +3373,56 @@ ApplicationWindow {
             source.say(now.n + " now starts at " + now.l.toFixed(1) + "s");
     }
 
+    // Several clips, the same distance: each one's own `.wait()`, planned on
+    // the text as it stands and written as ONE range — from the last edit to
+    // the first, so no offset moves under the next — for one ⌘Z. A clip that
+    // cannot move stops them all, named: half a group moved is not a move.
+    function moveElements(elements, by) {
+        if (elements.length < 2)
+            return app.moveElement(elements[0], by);
+        const plans = [];
+        for (const element of elements) {
+            const plan = app.planGesture(element, "body", by);
+            if (!plan.ok) {
+                source.say(element.n + ": " + (plan.message.length > 0 ? plan.message : "nothing to write") + " — nothing moved");
+                return;
+            }
+            // Two clips one line starts move by one link.
+            if (!plans.some((one) => one.start === plan.start && one.end === plan.end && one.text === plan.text))
+                plans.push(plan);
+        }
+        plans.sort((a, b) => a.start - b.start);
+        for (let i = 1; i < plans.length; ++i)
+            if (plans[i].start < plans[i - 1].end) {
+                source.say("line " + plans[i].line + " starts two of these clips — move them one at a time");
+                return;
+            }
+        const first = plans[0].start;
+        const last = plans[plans.length - 1].end;
+        let text = source.text.slice(first, last);
+        for (let i = plans.length - 1; i >= 0; --i)
+            text = text.slice(0, plans[i].start - first) + plans[i].text + text.slice(plans[i].end - first);
+        if (!source.replaceRange(first, last, text))
+            return;
+        app.executeScene();
+        if (execState !== "fresh")
+            return;
+
+        // As shiftClock asks of one clip: a wait() above one of them may set
+        // its clock later than the link did.
+        const stuck = elements.find((element) => {
+            const now = liveScene.elements.find((one) => one.index === element.index);
+            return now === undefined || (now.l - element.l) / by <= 0.5;
+        });
+        if (stuck !== undefined) {
+            source.undo();
+            app.executeScene();
+            source.say("could not move " + stuck.n + " — a wait() above it sets its clock later than that");
+            return;
+        }
+        source.say(elements.length + " clips now start " + app.plain(Math.abs(by)) + "s " + (by > 0 ? "later" : "sooner"));
+    }
+
     // What a clip gesture would write — the one decision behind the release
     // (trimElement, moveElement) and the lines lit beforehand (aimCode).
     // `value` is what the timeline hands over: the moment for an edge, the
@@ -3315,49 +3461,55 @@ ApplicationWindow {
         // Hovered, nothing is pulled yet: planned a tenth further, which is the
         // line a drag would touch, and any refusal a drag would meet.
         const nudged = aim.edge === "body" ? 0.1 : aim.at + 0.1;
-        const plan = app.planGesture(aim.element, aim.edge, aim.held ? aim.value : nudged);
-        if (!plan.ok) {
-            const named = plan.offer !== undefined
-                          ? Shell.constantOffer(source.text, plan.offer.line, plan.offer.call, plan.offer.key, plan.offer.value)
-                          : { ok: false };
-            source.aimed = [{
-                line: plan.offer !== undefined ? plan.offer.line : aim.element.line, from: 0, to: 0, text: "", refused: true,
-                note: named.ok ? named.name + " is a name — let go and its own line is offered: " + named.name + " → " + plan.offer.value
-                    : plan.message.length > 0 ? plan.message : "nothing to write"
-            }];
-            return;
-        }
-
+        // A group lights the lines of every clip in it.
+        const members = aim.group !== undefined && aim.group.length > 1 ? aim.group : [aim.element];
         const rows = [];
-        if (plan.insert === undefined) {
-            const head = source.text.slice(0, plan.start).split("\n");
-            const from = head[head.length - 1].length;
-            const reads = source.text.split("\n")[head.length - 1];
-            rows.push({
-                line: head.length, from: from, to: from + (aim.held ? plan.text.length : plan.end - plan.start),
-                text: aim.held ? reads.slice(0, from) + plan.text + reads.slice(from + plan.end - plan.start) : "",
-                note: "", refused: false
-            });
-        } else {
-            // A statement of its own: said beside the line it goes under.
-            rows.push({ line: plan.line, from: 0, to: 0, text: "", note: aim.held ? plan.insert : "", refused: false });
-        }
+        for (const element of members) {
+            const plan = app.planGesture(element, aim.edge, aim.held ? aim.value : nudged);
+            if (!plan.ok) {
+                const named = plan.offer !== undefined
+                              ? Shell.constantOffer(source.text, plan.offer.line, plan.offer.call, plan.offer.key, plan.offer.value)
+                              : { ok: false };
+                rows.push({
+                    line: plan.offer !== undefined ? plan.offer.line : element.line, from: 0, to: 0, text: "", refused: true,
+                    note: named.ok ? named.name + " is a name — let go and its own line is offered: " + named.name + " → " + plan.offer.value
+                        : plan.message.length > 0 ? plan.message : "nothing to write"
+                });
+                continue;
+            }
 
-        // Lit only when it WILL change: past the slack the clip has before it
-        // is the last thing to end, and not for a left edge whose end a hide
-        // keeps in place.
-        const behind = aim.push || aim.edge === "out" ? null : app.gapBehind(aim.element, aim.edge, plan.line);
-        const went = !aim.held ? 0.05 : aim.edge === "body" ? aim.value : aim.value - aim.element.l;
-        if (behind !== null && went > behind.slack) {
-            const gap = behind.gap;
-            const span = app.gapSpan(gap);
-            const column = span.ok ? source.text.slice(0, span.start).split("\n").pop().length : 0;
-            rows.push({
-                line: gap.line, from: column, to: span.ok ? column + span.end - span.start : 0, text: "", refused: !span.ok,
-                note: span.ok ? "" : "a name cannot give the time back — ⌘ pushes what follows"
-            });
+            if (plan.insert === undefined) {
+                const head = source.text.slice(0, plan.start).split("\n");
+                const from = head[head.length - 1].length;
+                const reads = source.text.split("\n")[head.length - 1];
+                rows.push({
+                    line: head.length, from: from, to: from + (aim.held ? plan.text.length : plan.end - plan.start),
+                    text: aim.held ? reads.slice(0, from) + plan.text + reads.slice(from + plan.end - plan.start) : "",
+                    note: "", refused: false
+                });
+            } else {
+                // A statement of its own: said beside the line it goes under.
+                rows.push({ line: plan.line, from: 0, to: 0, text: "", note: aim.held ? plan.insert : "", refused: false });
+            }
+
+            // Lit only when it WILL change: past the slack the clip has before it
+            // is the last thing to end, and not for a left edge whose end a hide
+            // keeps in place.
+            const behind = aim.push || aim.edge === "out" ? null : app.gapBehind(element, aim.edge, plan.line);
+            const went = !aim.held ? 0.05 : aim.edge === "body" ? aim.value : aim.value - element.l;
+            if (behind !== null && went > behind.slack) {
+                const gap = behind.gap;
+                const span = app.gapSpan(gap);
+                const column = span.ok ? source.text.slice(0, span.start).split("\n").pop().length : 0;
+                rows.push({
+                    line: gap.line, from: column, to: span.ok ? column + span.end - span.start : 0, text: "", refused: !span.ok,
+                    note: span.ok ? "" : "a name cannot give the time back — ⌘ pushes what follows"
+                });
+            }
         }
-        source.aimed = rows;
+        // Two clips before one gap light it once.
+        source.aimed = rows.filter((row, i) => rows.findIndex((one) => one.line === row.line && one.from === row.from
+                                                                       && one.to === row.to && one.note === row.note) === i);
     }
 
     // The write, then what the run made of it. A `wait()` or a `waitFor()`
@@ -4454,7 +4606,7 @@ ApplicationWindow {
         // wait carries the line it was written on, and `wait(0.3)` writes its
         // seconds without a name, so the span comes from the positional writer.
         onTrimmed: (element, edge, seconds, push) => app.gesture(element, edge, seconds, push)
-        onShifted: (element, seconds, push) => app.gesture(element, "body", seconds, push)
+        onShifted: (element, seconds, push, group) => app.gesture(element, "body", seconds, push, group)
         roomFor: (element, edge) => app.roomAfter(element, edge)
         onAimChanged: app.aimCode(timeline.aim)
         onWaitChanged: (line, seconds) => app.writeWait(line, parseFloat(seconds))
@@ -4469,7 +4621,10 @@ ApplicationWindow {
         markIn: app.markIn
         markOut: app.markOut
         snapPoints: app.snapPoints
-        onElementPicked: (index) => app.selectedIndex = index
+        picks: app.pickedIndexes
+        onElementPicked: (index) => app.pickClip(index, false)
+        onElementToggled: (index) => app.pickClip(index, true)
+        onRemoveRequested: app.removeClips()
         onLanesOrderChanged: Qt.callLater(app.holdSelection)
         hiddenLines: app.hiddenLines
         mutedLines: app.mutedLines
@@ -4794,8 +4949,10 @@ ApplicationWindow {
                 // shortcut wins, and Escape has to mean the same thing either
                 // way: put away what is on top.
                 elementCard.dismiss();
-            else
+            else {
+                app.picks = [];
                 app.selectedIndex = -1;
+            }
         }
     }
 }
