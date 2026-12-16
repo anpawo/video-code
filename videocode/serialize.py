@@ -764,9 +764,9 @@ def sceneModel() -> dict:
 
     # A `timestamp()` is a moment the author named on purpose. Kept as the frame
     # it was written at: the preview already jumps between them, and the ruler
-    # is where the name is read.
+    # is where the name is read. Its colour is None unless the author gave one.
     markers = [
-        {"name": event.name, "frame": event.time, "file": event.file, "line": event.line}
+        {"name": event.name, "frame": event.time, "file": event.file, "line": event.line, "color": event.color}
         for event in Context.events
         if isinstance(event, Timestamp)
     ]

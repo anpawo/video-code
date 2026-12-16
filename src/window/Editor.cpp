@@ -1196,6 +1196,40 @@ QVariantMap VC::Editor::removeCallSpan(
     return answer;
 }
 
+QVariantMap VC::Editor::linkToggleSpan(
+    const QString& source, int line, const QString& call, const QString& link
+)
+{
+    try {
+        py::gil_scoped_acquire hold;
+        return spanAnswer(py::module::import("videocode.edit").attr("linkToggleSpan")(source.toStdString(), line, call.toStdString(), link.toStdString()));
+    } catch (const py::error_already_set&) {
+    }
+    return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
+}
+
+QVariantMap VC::Editor::duplicateSpan(const QString& source, int line)
+{
+    try {
+        py::gil_scoped_acquire hold;
+        return spanAnswer(py::module::import("videocode.edit").attr("duplicateSpan")(source.toStdString(), line));
+    } catch (const py::error_already_set&) {
+    }
+    return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
+}
+
+QStringList VC::Editor::linkedLines(const QString& source, const QString& link)
+{
+    QStringList found;
+    try {
+        py::gil_scoped_acquire hold;
+        for (const auto& key : py::module::import("videocode.edit").attr("linkedLines")(source.toStdString(), link.toStdString()).cast<py::list>())
+            found.append(QString::fromStdString(key.cast<std::string>()));
+    } catch (const py::error_already_set&) {
+    }
+    return found;
+}
+
 QString VC::Editor::readArgument(
     const QString& source, int line, const QString& call, const QString& name, int occurrence
 )

@@ -17,6 +17,7 @@ from videocode.edit import (
     argumentSpan,
     constantOffer,
     callLine,
+    duplicateSpan,
     findCalls,
     positionalSpan,
     readPositional,
@@ -446,5 +447,67 @@ check("a name assigned inside a function is not the file's to change",
 check("nothing is offered for a value that is not a number",
       constantOffer(SHARED, 8, "wait", 0, "SLOW") is None)
 check("nor for a call that is not there", constantOffer(SHARED, 2, "wait", 0, "0.5") is None)
+
+
+# ── ⌘D: the line that made an element, written again under it ─────────────
+def duplicated(source: str, number: int) -> str | None:
+    span = duplicateSpan(source, number)
+    if not isinstance(span, tuple):
+        return None
+    start, end, text = span
+    return source[:start] + text + source[end:]
+
+
+section("duplicateSpan — the copy goes right under, with a name of its own")
+after = duplicated(SOURCE, 5)
+check("an insertion, not a rewrite", isinstance(duplicateSpan(SOURCE, 5), tuple) and duplicateSpan(SOURCE, 5)[0] == duplicateSpan(SOURCE, 5)[1])
+check("the copy is the next line, chain and all",
+      after is not None and line(after, 6) == "square2 = Square(side=1.5, fillColor=BLUE_C).position(x=-1)")
+check("the original and every other line are what they were",
+      after is not None and after.splitlines()[:5] + after.splitlines()[6:] == SOURCE.splitlines())
+after = duplicated(SOURCE, 6)
+check("a trailing comment comes with its line",
+      after is not None and line(after, 7) == 'clip2 = Video("shot.mp4", startFrame=10)  # keep the comment')
+
+taken = "title = Text('a')\ntitle2 = Text('b')\ntitle3 = 1\n"
+after = duplicated(taken, 1)
+check("a name already used is skipped", after is not None and line(after, 2) == "title4 = Text('a')")
+after = duplicated(taken, 2)
+check("a number on the name is counted on from, not doubled", after is not None and line(after, 3) == "title4 = Text('b')")
+check("a name read anywhere counts as taken — not just one assigned",
+      (lambda a: a is not None and line(a, 2) == "dot3 = Circle()")(duplicated("dot = Circle()\nGroup(dot2)\n", 1)))
+
+check("so does a function, its argument, or an import alias",
+      (lambda a: a is not None and line(a, 5) == "dot5 = Circle()")(
+          duplicated("def dot2(dot3):\n    pass\nimport math as dot4\ndot = Circle()\n", 4)))
+
+multi = "box = Square(\n    side=1,\n).fadeIn()\nwait(1)\n"
+check("a statement over several lines is copied whole, from any of them",
+      duplicated(multi, 2) == "box = Square(\n    side=1,\n).fadeIn()\nbox2 = Square(\n    side=1,\n).fadeIn()\nwait(1)\n")
+check("in a loop, the line inside it and not the loop",
+      duplicated("for i in range(2):\n    dot = Circle()\n", 2) == "for i in range(2):\n    dot = Circle()\n    dot2 = Circle()\n")
+check("the last line, with no newline of its own, is not glued onto",
+      duplicated("dot = Circle()", 1) == "dot = Circle()\ndot2 = Circle()")
+check("a statement that names nothing is copied as it is",
+      duplicated("Circle().fadeIn()\n", 1) == "Circle().fadeIn()\nCircle().fadeIn()\n")
+check("an annotated name is renamed like any other",
+      duplicated("dot: Circle = Circle()\n", 1) == "dot: Circle = Circle()\ndot2: Circle = Circle()\n")
+
+section("duplicateSpan — what it refuses")
+check("a line shared with another statement says so",
+      isinstance(duplicateSpan("a = Circle(); b = Square()\n", 1), str))
+check("one value given to two names says so", isinstance(duplicateSpan("a = b = Circle()\n", 1), str))
+check("unpacking says so", isinstance(duplicateSpan("a, b = Circle(), Square()\n", 1), str))
+check("an annotation with no value makes nothing to copy", isinstance(duplicateSpan("dot: Circle\n", 1), str))
+check("nor does one given to an attribute", isinstance(duplicateSpan("box.dot: Circle = Circle()\n", 1), str))
+check("a block header says so", isinstance(duplicateSpan("for i in range(2):\n    pass\n", 1), str))
+check("an empty line is nothing", duplicateSpan("a = Circle()\n\nb = Square()\n", 2) is None)
+check("broken source is nothing", duplicateSpan("a = Circle(\n", 1) is None)
+after = duplicated(ACCENTED, 1)
+# The statement's end is measured in bytes by `ast`: counted wrong, the text
+# after it would look like a second statement and the copy would be refused.
+check("an accent on the line does not throw the copy off",
+      after is not None and line(after, 2) == 'titre2 = Text("Bonjour à tous", fontSize=1).fadeIn(duration=0.4)')
+
 
 summary()
