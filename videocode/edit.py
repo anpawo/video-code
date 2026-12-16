@@ -571,7 +571,7 @@ def duplicateSpan(source: str, line: int) -> tuple[int, int, str] | str | None:
     target: ast.expr | None = None
     if isinstance(statement, ast.Assign):
         if len(statement.targets) != 1 or not isinstance(statement.targets[0], ast.Name):
-            return f"line {line} gives its value to more than one plain name — copy it in the code"
+            return f"line {line} does not give its value to one plain name — copy it in the code"
         target = statement.targets[0]
     elif isinstance(statement, ast.AnnAssign):
         if not isinstance(statement.target, ast.Name) or statement.value is None:
