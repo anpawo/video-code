@@ -551,6 +551,33 @@ def execScene(filepath: str) -> None:
     _reportContendedKeys()
 
 
+def _clipPlayback(made: dict) -> dict | None:
+    """
+    What the timeline hands the engine to draw a video clip's frames (#190):
+    the file, made absolute, and the clip's own cuts, speed ramps, holds and
+    origin — the arguments the renderer maps a film frame through
+    (`include/input/media/PlaybackMap.hpp`), so the picture at a point of the
+    bar is the frame the film plays there, not the one at the same second of
+    the file.
+
+    None for anything that is not a video, and for a video whose file is not
+    there: a clip with nothing to show asks for nothing.
+    """
+    if made["type"] != "Video":
+        return None
+    args = made["args"]
+    path = os.path.abspath(args["filepath"])
+    if not os.path.isfile(path):
+        return None
+    return {
+        "filepath": path,
+        "originFrame": args["originFrame"],
+        "cuts": args["cuts"],
+        "speedRamps": args["speedRamps"],
+        "holds": args["holds"],
+    }
+
+
 def sceneModel() -> dict:
     """
     What the last run made, in the terms a timeline needs.
@@ -746,6 +773,9 @@ def sceneModel() -> dict:
             "effects": effects,
             "points": points,
         }
+        playback = _clipPlayback(entry[-1])
+        if playback is not None:
+            element["video"] = playback
         if index in Context.template:
             element["templates"] = [{"file": at, "line": row, "name": name, "signature": signature}
                                     for at, row, name, signature in Context.template[index]]

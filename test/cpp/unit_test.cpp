@@ -14,6 +14,8 @@
 // a shader that receives 24 of its 30 uniforms renders a plausible image, and
 // 87 golden comparisons cannot tell that apart from the right one.
 
+#include <QByteArray>
+#include <QUrl>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -22,6 +24,7 @@
 #include "compiler/LoudnormMode.hpp"
 #include "input/media/PlaybackMap.hpp"
 #include "shader/IFragmentShader.hpp"
+#include "window/ClipFrames.hpp"
 
 static int failures = 0;
 
@@ -179,6 +182,45 @@ int main()
 
         const PlaybackMap all = map(R"({"originFrame": 30, "cuts": [[0, 10]], "holds": [[2, 4]]})", 100);
         check("origin, then hold, then cut", all.sourceFrameAt(32) == 12 && all.sourceFrameAt(36) == 12 && all.sourceFrameAt(37) == 13);
+    }
+
+    section("ClipFrames — the address a strip writes reaches the provider whole");
+    {
+        // What Qt does to an image URL before the provider sees it (imageId()
+        // in qquickpixmapcache.cpp): parse the string, print the path back
+        // PrettyDecoded, drop the leading slash.
+        auto throughQt = [](const QString& url) {
+            return QUrl(url).toString(QUrl::RemoveScheme | QUrl::RemoveAuthority).mid(1);
+        };
+        // encodeURIComponent, which is what ClipFrames.qml writes with.
+        auto encodeURIComponent = [](const QString& text) { return QString::fromUtf8(QUrl::toPercentEncoding(text, "!'()*")); };
+
+        const QString spec = QString::fromUtf8(R"({"filepath": "/Users/me/Vidéos/l'été (1) 100% #2 ?.mp4", "cuts": [[5, 8]]})");
+        const auto    request = VC::ClipFrames::parseId(throughQt("image://clipframe/42/" + encodeURIComponent(spec)));
+        check("the film frame", request.has_value() && request->filmFrame == 42);
+        check("the playback, byte for byte: spaces, accents, quote, % # ? included", request.has_value() && request->spec == spec);
+        check("no frame, refused", !VC::ClipFrames::parseId("nothing").has_value() && !VC::ClipFrames::parseId("x/{}").has_value());
+        check("no playback, refused", !VC::ClipFrames::parseId("42/").has_value());
+    }
+
+    section("ClipFrames — a picture is kept by file, frame and height, within a budget");
+    {
+        using VC::ClipFrames::cacheKey;
+        const QString one = cacheKey("/a.mp4", "1:2", 10, 52);
+        check("another frame is another picture", one != cacheKey("/a.mp4", "1:2", 11, 52));
+        check("another height is another picture", one != cacheKey("/a.mp4", "1:2", 10, 104));
+        check("the file saved again is another picture", one != cacheKey("/a.mp4", "1:3", 10, 52));
+        check("the same three are the same picture", one == cacheKey("/a.mp4", "1:2", 10, 52));
+
+        VC::ClipFrames::FrameCache<QByteArray> kept(100);
+        kept.insert("a", QByteArray(10, 'a'), 40);
+        kept.insert("b", QByteArray(10, 'b'), 40);
+        // Finding `a` makes it the most recently used, so `b` is the one to go.
+        check("a picture kept is found", kept.find("a") == QByteArray(10, 'a'));
+        kept.insert("c", QByteArray(10, 'c'), 40);
+        check("past the budget, the least recently used goes", !kept.find("b").has_value() && kept.find("a").has_value() && kept.find("c").has_value());
+        check("what is kept stays within the budget", kept.usedKiB() <= 100);
+        check("a picture larger than the whole budget is not kept", !kept.insert("huge", QByteArray(1, 'h'), 101) && !kept.find("huge").has_value());
     }
 
     std::printf("\n%s\n", failures == 0 ? "\033[32mAll checks passed.\033[0m" : "\033[31mFAILED\033[0m");
