@@ -83,8 +83,8 @@ def playback(**changes) -> dict:
     return {"filepath": clip, "originFrame": 0, "cuts": [], "speedRamps": [], "holds": [], **changes}
 
 
-# What is asked, and the colour that frame has in the film. Drawn over the
-# window's top-left corner, above everything, 80x45 each.
+# What is asked, and the colour that frame has in the film. Drawn in a row at
+# the top-left of the window's content, above everything in it, 80x45 each.
 PROBES = [
     ("plain10", 10, playback(), "red"),
     ("plain45", 45, playback(), "blue"),
@@ -122,12 +122,13 @@ try:
         source = f'"image://clipframe/{frame}/" + encodeURIComponent({json.dumps(json.dumps(spec))})'
         qml = (f'import QtQuick; Image {{ objectName: "clipProbe-{name}"; x: {at * 90}; y: 0; z: 100000; '
                f"width: 80; height: 45; fillMode: Image.Stretch; source: {source} }}")
-        check(f"{name}: the picture is asked", said(f"Qt.createQmlObject({json.dumps(qml)}, app.overlay, 'probe') !== null") is True)
+        reply = tell(do="key", spec=f"Eval:Qt.createQmlObject({json.dumps(qml)}, app.contentItem, 'probe') !== null")
+        check(f"{name}: the picture is asked{'' if reply.get('ok') else ' (' + str(reply.get('error')) + ')'}", reply.get("ok") is True)
 
     # Image.Ready is 1, Image.Loading 2, Image.Error 3.
     states: dict = {}
     for _ in range(40):
-        text = said('JSON.stringify(app.overlay.children.filter((c) => String(c.objectName).startsWith("clipProbe-"))'
+        text = said('JSON.stringify(app.contentItem.children.filter((c) => String(c.objectName).startsWith("clipProbe-"))'
                     '.map((c) => [String(c.objectName).slice(10), c.status]))')
         states = dict(json.loads(text)) if isinstance(text, str) else {}
         if len(states) == len(PROBES) and 2 not in states.values():
@@ -137,13 +138,15 @@ try:
     check("a file that is not there gives no picture", states.get("missing") == 3)
 
     scale = said("app.width")
+    corner = said("[app.contentItem.mapToItem(null, 0, 0).x, app.contentItem.mapToItem(null, 0, 0).y]")
+    left, top = corner if isinstance(corner, list) and len(corner) == 2 else (0, 0)
     tell(do="screenshot", out=f"{work}/probes.png")
     shot = Image.open(f"{work}/probes.png").convert("RGB")
     ratio = shot.size[0] / scale if isinstance(scale, (int, float)) and scale > 0 else 1.0
     for at, (name, frame, spec, colour) in enumerate(PROBES):
         if colour is None:
             continue
-        r, g, b = shot.getpixel((int((at * 90 + 40) * ratio), int(22 * ratio)))
+        r, g, b = shot.getpixel((int((left + at * 90 + 40) * ratio), int((top + 22) * ratio)))
         seen = "red" if r > 150 and b < 100 else "blue" if b > 150 and r < 100 else f"({r}, {g}, {b})"
         check(f"{name}: film frame {frame} is {colour} (seen {seen})", seen == colour)
 
