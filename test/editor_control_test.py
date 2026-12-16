@@ -57,6 +57,12 @@ try:
     check("it names the open file", ok and state.get("file", "").endswith("tour.py"))
     check(f"the scene ran ({state.get('elements')} elements, {state.get('duration')} s)", ok and state.get("elements", 0) > 10 and state.get("duration", 0) > 20)
     check("the markers are the scene's timestamps", ok and [m["name"] for m in state.get("markers", [])][:2] == ["the opening", "a composition fades as one"])
+    # tour.py paints one flag, `timestamp("the numbers", color=BLUE_A)`, and
+    # leaves the others to the ruler's ink.
+    colours = {m["name"]: m.get("color", "missing") for m in state.get("markers", [])}
+    check(f"a marker carries the colour its timestamp() gave it ({colours.get('the numbers')})",
+          ok and colours.get("the numbers") == "#58c4dd")
+    check("and one given none says null, not a colour", ok and colours.get("the opening") is None)
 
     section("seek, by seconds and by marker name")
     ok, answer = tell("seek", "at=2.5")
@@ -67,6 +73,20 @@ try:
     check("an unknown marker is refused and the markers are listed", not ok and "the opening" in answer.get("error", ""))
     ok, state = tell("state")
     check("state reports the moved playhead", ok and state.get("playhead", 0) > 10)
+
+    section("the Markers pane")
+    ok, answer = tell("show", "panel=markers")
+    check("show panel=markers brings the list forward", ok)
+    ok, state = tell("state")
+    check("and the editor still answers with it on screen", ok and len(state.get("markers", [])) >= 6)
+    # A line of the pane goes through the same function as seek at=<name>, so
+    # landing exactly on the marker here is landing on it there.
+    numbers = next((m["at"] for m in state.get("markers", []) if m["name"] == "the numbers"), -1)
+    ok, answer = tell("seek", "at=the opening")
+    ok, answer = tell("seek", "at=the numbers")
+    check("going to a marker puts the playhead exactly on it", ok and abs(answer.get("playhead", -1) - numbers) < 1e-6)
+    ok, state = tell("state")
+    check("and stops play, the way scrubbing to it does", ok and state.get("playing") is False)
 
     section("select, by line and by name")
     ok, listed = tell("elements")

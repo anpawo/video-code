@@ -384,6 +384,12 @@ namespace VC
         // "line:Call", for every track head at once: one parse, not one per head.
         Q_INVOKABLE QStringList linkedLines(const QString& source, const QString& link);
 
+        // duplicateSpan() — the statement on `line` written again right under
+        // it, its name given a number: what ⌘D on a clip writes. An empty
+        // range and the copy, or a sentence when the line is not one statement
+        // that can be copied without guessing.
+        Q_INVOKABLE QVariantMap duplicateSpan(const QString& source, int line);
+
         // readArgument() — what a value is currently written as, verbatim, or an
         // empty string when the argument is not in the call. The TEXT, because
         // `Easing.Out` is not a number and the editor must show what was typed.

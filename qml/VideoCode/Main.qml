@@ -186,10 +186,15 @@ ApplicationWindow {
             source.say(direction > 0 ? "no marker after this one" : "no marker before this one");
             return;
         }
-        // Placing the playhead stops play, the way scrubbing to it does.
+        goToMarker(best);
+    }
+
+    // One way onto a marker, for the keys and for a line of the Markers pane.
+    // Placing the playhead stops play, the way scrubbing to it does.
+    function goToMarker(mark) {
         playing = false;
-        seekTo(best.at);
-        source.say(best.n);
+        seekTo(mark.at);
+        source.say(mark.n);
     }
 
     readonly property var selectedElement:
@@ -224,6 +229,7 @@ ApplicationWindow {
         "timeline": timeline,
         "agent": agent,
         "inspector": inspector,
+        "markers": markerList,
         "code": source
     })
 
@@ -239,6 +245,7 @@ ApplicationWindow {
         "timeline": "Timeline",
         "agent": "Agent",
         "inspector": "Inspector",
+        "markers": "Markers",
         "code": "Code"
     })
 
@@ -264,7 +271,7 @@ ApplicationWindow {
         codeShown = shown.indexOf("code") >= 0;
     }
 
-    readonly property var panelKeys: ["media", "library", "preview", "timeline", "agent", "inspector", "code"]
+    readonly property var panelKeys: ["media", "library", "preview", "timeline", "agent", "inspector", "markers", "code"]
 
     property var tree: defaultTree()
 
@@ -2320,12 +2327,14 @@ ApplicationWindow {
             line: w.line
         }));
         // The moments the scene named with `timestamp()`. Flags on the ruler,
-        // and stops for the marker keys.
+        // lines in the Markers pane, and stops for the marker keys. The colour
+        // is "" when the scene gave none: the flag then keeps the ruler's ink.
         const markers = (model.markers || []).map((m) => ({
             at: m.frame / fps,
             n: m.name,
             line: m.line !== undefined ? m.line : 0,
-            file: m.file !== undefined ? m.file : ""
+            file: m.file !== undefined ? m.file : "",
+            color: typeof m.color === "string" ? m.color : ""
         }));
         let rows = [];
         let byLine = ({});
@@ -2844,6 +2853,48 @@ ApplicationWindow {
         app.executeScene();
         source.say((span.text.length > 0 ? "wrote ." + link + " on line " : "took ." + link + " off line ")
                    + element.line + " · ⌘Z to undo");
+        return true;
+    }
+
+    // ⌘D: the selected clip's own line, written a second time right under it.
+    //
+    // A copy of the statement, not of the element: the timeline is a view of
+    // the code, so duplicating a clip is the edit a person would have typed —
+    // the same call under a name of its own, which the timeline then draws on
+    // a lane of its own. The name and the refusals are `duplicateSpan`'s, in
+    // edit.py, where the line is parsed rather than guessed at. The copy is
+    // selected afterwards, as in Premiere and Final Cut: the next gesture is
+    // for the new clip.
+    function duplicateSelected() {
+        const one = app.selectedElement;
+        if (one === null) {
+            source.say("select a clip to duplicate it");
+            return false;
+        }
+        if (one.line === undefined || one.line <= 0) {
+            source.say(one.n + " has no line of its own to copy");
+            return false;
+        }
+        if (!app.ownsLine(one.file))
+            return false;
+
+        const span = Shell.duplicateSpan(source.text, one.line);
+        if (!span.ok) {
+            source.say(span.message.length > 0 ? span.message : "could not copy line " + one.line);
+            return false;
+        }
+        // Where the copy starts and ends, counted before the buffer changes.
+        const first = source.text.slice(0, span.start).split("\n").length + (span.text.startsWith("\n") ? 1 : 0);
+        const last = first + span.text.replace(/^\n/, "").replace(/\n$/, "").split("\n").length - 1;
+        if (!source.replaceRange(span.start, span.end, span.text))
+            return false;
+
+        app.executeScene();
+        const made = app.shownScene.elements.findIndex((e) => e.line >= first && e.line <= last && app.fromOpenFile(e.file));
+        if (made >= 0)
+            app.selectedIndex = made;
+        const named = /^\s*([A-Za-z_]\w*)\s*[:=]/.exec(span.text);
+        source.say((named !== null ? named[1] : "a copy") + " under " + one.n + " · ⌘Z to take it back");
         return true;
     }
 
@@ -3894,7 +3945,7 @@ ApplicationWindow {
                 stale: execStale,
                 warnings: source.runFlaws.map((f) => ({ line: f.range.start.line + 1, message: f.message }))
             },
-            markers: shownScene.markers.map((m) => ({ name: m.n, at: m.at, line: m.line })),
+            markers: shownScene.markers.map((m) => ({ name: m.n, at: m.at, line: m.line, color: m.color !== undefined && m.color.length > 0 ? m.color : null })),
             sound: Shell.hasAudio ? "ready" : (Shell.audioWhy.length > 0 ? Shell.audioWhy : "none"),
             elements: shownScene.elements.length,
             // Said, so a screenshot's rectangles are not read as the scene's.
@@ -3918,7 +3969,10 @@ ApplicationWindow {
                 const hit = shownScene.markers.find((m) => m.n === at);
                 if (hit === undefined)
                     return { ok: false, error: "no marker named " + at + " — markers: " + shownScene.markers.map((m) => m.n).join(", ") };
-                at = hit.at;
+                // The path a line of the Markers pane takes when clicked, so
+                // driving the editor from outside checks the gesture itself.
+                goToMarker(hit);
+                return { ok: true, playhead: playhead };
             }
             if (typeof at !== "number" || isNaN(at))
                 return { ok: false, error: "seek wants at=<seconds> or at=<marker name>" };
@@ -4585,6 +4639,16 @@ ApplicationWindow {
         onReleased: app.carried = null
     }
 
+    // Every `timestamp()` of the scene as a list; a click puts the playhead on it.
+    MarkersPanel {
+        id: markerList
+        visible: false
+        markers: app.shownScene.markers !== undefined ? app.shownScene.markers : []
+        fps: app.execFps > 0 ? app.execFps : 30
+        playhead: app.playhead
+        onPicked: (mark) => app.goToMarker(mark)
+    }
+
     MediaPanel {
         id: media
         visible: false
@@ -4672,6 +4736,15 @@ ApplicationWindow {
         sequence: Keymap.sequence("zoomFit")
         enabled: app.keyFree("zoomFit")
         onActivated: timeline.zoomToFit()
+    }
+    // ⌘D: the selected clip, duplicated — Premiere's and Final Cut's key.
+    // Held back while the caret is in the code pane, although ⌘ would let it
+    // through: it writes a line, and a line written by a key the person
+    // thought was the editor's is an edit nobody asked for.
+    Shortcut {
+        sequence: Keymap.sequence("duplicate")
+        enabled: app.keyFree("duplicate") && !source.typing
+        onActivated: app.duplicateSelected()
     }
     // ': Premiere's key for the Program Monitor's safe margins.
     Shortcut {

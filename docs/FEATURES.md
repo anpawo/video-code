@@ -132,6 +132,31 @@ file; no heavy deps. **Cons**: it detects *transients* (drum hits, clicks),
 not musical meter — no BPM/downbeat awareness, so legato music without sharp
 attacks won't produce beats.
 
+### Music timing (`beats`)
+
+```python
+music = Sound("music.mp3")
+logo = Circle(radius=0.9, fillColor=rgba(255, 150, 40))
+for t in beats(music):                    # seconds of the FILM
+    logo.apply(pulse(scale=1.3, duration=0.3), at=t)
+```
+
+How: decodes the track once with ffmpeg, reads its tempo off the onset
+envelope (autocorrelation, between 40 and 240 BPM, leaning to 120), lays one
+steady grid on the strong hits, then lets each beat follow the music over the
+two bars around it. Returns the beats as seconds of the film, rounded to the
+millisecond, for `at=`: a `Sound` places them where it plays and cuts them
+where it is trimmed; a path (`beats("music.mp3")`) places them at the script's
+cursor, like a `Sound` written on that line, without adding it to the mix.
+`bpm=` sets the tempo when the guess halves or doubles it; `beats(music)[::4]`
+is one beat a bar when the track opens on a downbeat. Same input, same list,
+every run; nothing reaches the renderer but the times you schedule.
+**`beats()` vs `sound.beats()`**: a pulse versus a list of hits — `beats()`
+keeps beating through a quiet bar and ignores the snare between two beats;
+`sound.beats()` fires on every attack and only there. **Cons**: a tempo that
+changes outright (live recording, rubato) is not followed; no downbeat or bar
+detection. Needs numpy and ffmpeg, only in the scenes that call it.
+
 ### Auto-captions (`sound.transcribe`)
 
 ```python
@@ -418,6 +443,13 @@ Every `Input` (shape, text, group, ...) has:
 - `wait(seconds)`, `waitTo(frame)`, `waitFor(otherInput)`, `flush()` —
   sequencing helper, see `Curve.animate()` / `Box`/chains in `chess.py`
   for usage patterns
+- `timestamp(name, color=None)` — name this moment: a flag on the editor's
+  ruler, a line in its Markers pane (a click goes there), a stop for ⇧← / ⇧→,
+  a chapter of the render, and a name `--from` / `--to` / `--at` accept.
+  `color=` paints the flag and its line — an `rgba` (`RED_A`, `rgba(…)`) or a
+  `"#RRGGBB"`, the `#` optional; one colour, so the alpha is not read and a
+  gradient or anything else is refused on its line. Without it the flag keeps
+  the ruler's ink.
 - `apply(*shaders, start, duration, offset)` — low-level: push raw
   `IShader`s onto the action stack (everything above is sugar over this)
 - `with shot() as intro:` / `cut(intro, body, credits)` — name a stretch of the
@@ -1101,6 +1133,27 @@ them.
 
 `tell state` says whether they are on (`guides`) and the frame (`frame`), so a
 screenshot's rectangles are not mistaken for the scene's.
+
+### Duplicating a clip — `⌘D`
+
+`⌘D` (Premiere's and Final Cut's key, rebindable on the keyboard board) copies
+the line that made the selected clip right under it, with a number after its
+name, and the copy is selected. The timeline is a view of the code, so this is
+the edit a person would have typed:
+
+```python
+title = Text("Hello").fadeIn()
+title2 = Text("Hello").fadeIn()   # written by ⌘D on the title clip
+```
+
+The copy makes the same thing at the same moment, on a lane of its own; one
+`⌘Z` takes it back. The name is the first free one: `title2` gives `title3`,
+not `title22`, and a statement that names nothing is copied as it is. Only the
+statement is copied — a later `title.hide()` on a line of its own stays the
+original's. A line that holds two statements, gives its value to several names,
+or opens a block is refused in words, and so is a clip whose line is in another
+file. The edit is `duplicateSpan` in `videocode/edit.py`. The key stands down
+while the caret is in the code pane.
 
 ### Reading the editor from outside — `tell verify`
 
