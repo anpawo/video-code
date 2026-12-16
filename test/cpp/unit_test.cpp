@@ -20,6 +20,7 @@
 
 #include "agent/LineDiff.hpp"
 #include "compiler/LoudnormMode.hpp"
+#include "input/media/PlaybackMap.hpp"
 #include "shader/IFragmentShader.hpp"
 
 static int failures = 0;
@@ -136,6 +137,48 @@ int main()
         LoudnormPass2 wide = quieter;
         wide.measuredLRA = 12;
         check("a measured range above the target range: dynamic", !loudnormLinear(wide));
+    }
+
+    // The renderer and the timeline's thumbnails both read this map (#190), so
+    // what is pinned here is what the film plays AND what the strip shows.
+    section("PlaybackMap — the file's frame at a film frame, for the render and the timeline");
+    {
+        auto map = [](const char* args, size_t frames) {
+            return PlaybackMap(nlohmann::json::parse(args).get<nlohmann::json::object_t>(), frames);
+        };
+
+        const PlaybackMap plain = map("{}", 100);
+        check("no args: film frame n is file frame n", plain.sourceFrameAt(0) == 0 && plain.sourceFrameAt(42) == 42);
+        check("past the file's end, its last frame", plain.sourceFrameAt(500) == 99);
+
+        const PlaybackMap late = map(R"({"originFrame": 30})", 100);
+        check("before the frame the script put it on, the first frame", late.sourceFrameAt(10) == 0);
+        check("then counted from there", late.sourceFrameAt(35) == 5);
+
+        const PlaybackMap cut = map(R"({"cuts": [[10, 20]]})", 100);
+        check("a cut skips its frames", cut.sourceFrameAt(9) == 9 && cut.sourceFrameAt(10) == 20);
+        check("and shortens the clip by as many", cut.playbackLength == 90 && cut.sourceFrameAt(95) == 99);
+
+        const PlaybackMap merged = map(R"({"cuts": [[8, 15], [5, 10], [90, 2147483647]]})", 100);
+        check("overlapping cuts merge, and a cut past the end stops at it", merged.cuts.size() == 2 && merged.cuts[0] == std::pair<size_t, size_t>{5, 15} && merged.cuts[1].second == 100);
+
+        const PlaybackMap fast = map(R"({"speedRamps": [[10, 20, 2.0]]})", 100);
+        check("a 2x ramp walks the file two frames a frame", fast.sourceFrameAt(15) == 20);
+        check("after it, the plain count resumes", fast.sourceFrameAt(25) == 25);
+
+        const PlaybackMap frozen = map(R"({"speedRamps": [[10, 20, 0]]})", 100);
+        check("a rate of 0 stays on the ramp's first frame", frozen.sourceFrameAt(17) == 10);
+
+        const PlaybackMap reversed = map(R"({"speedRamps": [[10, 40, -1]]})", 100);
+        check("a negative rate plays backwards and stops at the first frame", reversed.sourceFrameAt(14) == 6 && reversed.sourceFrameAt(30) == 0);
+
+        const PlaybackMap held = map(R"({"holds": [[5, 3]]})", 100);
+        check("a hold stays on its frame", held.sourceFrameAt(5) == 5 && held.sourceFrameAt(7) == 5);
+        check("then plays on from that same frame", held.sourceFrameAt(8) == 5 && held.sourceFrameAt(9) == 6);
+        check("and the clip is longer by what it holds", held.playbackLength == 103);
+
+        const PlaybackMap all = map(R"({"originFrame": 30, "cuts": [[0, 10]], "holds": [[2, 4]]})", 100);
+        check("origin, then hold, then cut", all.sourceFrameAt(32) == 12 && all.sourceFrameAt(36) == 12 && all.sourceFrameAt(37) == 13);
     }
 
     std::printf("\n%s\n", failures == 0 ? "\033[32mAll checks passed.\033[0m" : "\033[31mFAILED\033[0m");
