@@ -195,13 +195,15 @@ def lines() -> list[str]:
 
 
 def switch(mark: str, line: int):
-    """`[x, y, off]` of the switch in the head of the lane made on `line`, or None when it is not shown."""
+    """`[x, y, off]` of the switch in the head of the lane made on `line`, or None when it is not shown.
+
+    Through JSON.stringify: a JS array handed back as is prints as null."""
     found = probe(
         "(function find(item) { if (item.mark === '%s' && item.tip !== undefined && String(item.tip).endsWith(' line %d') && item.opacity > 0) {"
-        " const p = item.mapToItem(null, item.width / 2, item.height / 2) ; return [p.x, p.y, item.off] }"
+        " const p = item.mapToItem(null, item.width / 2, item.height / 2) ; return JSON.stringify([p.x, p.y, item.off]) }"
         " for (const c of item.children) { const r = find(c) ; if (r !== null) return r } return null })(timeline)" % (mark, line)
     )
-    return found
+    return None if found is None else json.loads(found)
 
 
 def click(mark: str, line: int) -> None:
@@ -210,6 +212,16 @@ def click(mark: str, line: int) -> None:
     where = switch(mark, line)
     if where is not None:
         tell("key", "spec=Click:%s,%s" % (where[0], where[1]))
+
+
+def listed(which: str, key: str, wanted: bool) -> bool:
+    """Whether `key` comes to be in (or out of) the panel's `which` list: the scene re-runs after a click."""
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        if (key in json.loads(probe(f"JSON.stringify(timeline.{which})"))) == wanted:
+            return True
+        time.sleep(0.3)
+    return False
 
 
 editor = subprocess.Popen(["./video-code", "--editor", "--check-chrome", "--serve", "--file", FIXTURE],
@@ -226,11 +238,11 @@ try:
     click("eye", 5)
     check(f"one click shuts it in the code ({lines()[5]})",
           lines()[5] == "square = Square(side=1, fillColor=BLUE_C).opacity(0).position(x=-2)")
-    check("the scene ran again and the eye reads it back", "5:Square" in probe("timeline.hiddenLines")
-          and (switch("eye", 5) or [0, 0, False])[2] is True)
+    check("the scene ran again and the eye reads it back", listed("hiddenLines", "5:Square", True)
+          and tell("screenshot", f"out={shot.name}") is not None and (switch("eye", 5) or [0, 0, False])[2] is True)
     click("eye", 5)
     check("a second click gives the scene back exactly", lines() == original)
-    check("and the eye is open again", "5:Square" not in probe("timeline.hiddenLines"))
+    check("and the eye is open again", listed("hiddenLines", "5:Square", False))
 
     section("the speaker, clicked twice")
     check("a sound has a speaker", switch("speaker", 7) is not None)
@@ -238,9 +250,9 @@ try:
     check("a square has no speaker", switch("speaker", 5) is None)
     click("speaker", 7)
     check(f"one click mutes it in the code ({lines()[7]})", lines()[7] == 'music = Sound("test/test.wav").mute()')
-    check("and the speaker reads it back", "7:Sound" in probe("timeline.mutedLines"))
+    check("and the speaker reads it back", listed("mutedLines", "7:Sound", True))
     click("speaker", 7)
-    check("a second click gives the scene back exactly", lines() == original)
+    check("a second click gives the scene back exactly", lines() == original and listed("mutedLines", "7:Sound", False))
 
     with open(FIXTURE) as onDisk:
         check("and the fixture on disk is what it was", onDisk.read().split("\n") == original[1:])
