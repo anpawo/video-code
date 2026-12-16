@@ -66,7 +66,13 @@ by gesture. `★` marks what has been named as important.
   clip nothing starts, a video's body (its frames would not follow), a move a
   `wait()` above swallows. Not yet: moving it between lanes
 - ○ Ripple delete (close the gap) vs lift (leave a hole)
-- ○ Multi-selection, rubber-band selection, select all to the left/right
+- ◐ **Multi-selection**: ⇧-click picks several clips, ⇧-click again lets one go,
+  Escape lets them all go. Dragging the body of a picked clip moves every picked
+  clip by the same amount — each one's `.wait(n)` is written, as one ⌘Z. ⌫ on the
+  timeline takes the picked clips out: the line that makes each one and every line
+  that starts from its name, as one ⌘Z (`removeElementsSpan` in
+  `videocode/edit.py`); refused in words while a line that stays still reads one
+  of those names. Not yet: rubber-band selection, select all to the left/right
 - ○ Copy, cut, paste — including paste attributes only
 - ◐ Snapping: clip edges, wait edges, the playhead and the range, within eight
   pixels at any zoom, ⌘ to ignore it — no beats and no markers yet

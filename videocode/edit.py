@@ -589,6 +589,84 @@ def waitLinkSpan(
     return at, at, f".wait({round(seconds, 2):g})"
 
 
+def _root(node: ast.expr) -> ast.expr:
+    """What a chain is called on: `square` in `square.wait(1).fadeIn()`, `Square()` in `Square().fadeIn()`."""
+    while isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        node = node.func.value
+    return node
+
+
+def removeElementsSpan(source: str, made: Sequence[tuple[int, str]]) -> tuple[int, int, str] | str | None:
+    """
+    The span that takes elements out of a scene: the statement that makes each
+    one, and every statement about it.
+
+    Removing a clip on the timeline is removing its code. An element is made
+    by a statement of the scene's top level — `title = Text("Hi").fadeIn()`,
+    or `Square().fadeIn()` with no name — and a named one is then told things
+    by statements that start from its name: `title.wait(1).fadeOut()`. Those go
+    with it, each as whole lines, a comment at the end of one included.
+
+    `made` is `(line, name)` per element: the line that made it, and what the
+    editor calls it. Several at once, because a line about two of them —
+    `b.nextTo(a)` — may go only when both do.
+
+    A sentence when it may not: the element is made inside something else (a
+    loop, a function, another call), a line that goes holds a statement that
+    stays, or a line that stays still reads one of the names — the scene would
+    no longer run. `None` for source that does not parse, or nothing asked.
+
+    One span, from the first line that goes to the end of the last, and the
+    text that stays between them: one edit, so one ⌘Z puts every clip back.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+
+    doomed: list[ast.stmt] = []
+    names: set[str] = set()
+    for line, name in made:
+        maker = next((s for s in tree.body if s.lineno <= line <= (s.end_lineno or s.lineno)), None)
+        if isinstance(maker, ast.Assign) and [ast.unparse(target) for target in maker.targets] == [name]:
+            names.add(name)
+        elif not (isinstance(maker, ast.Expr) and isinstance(_root(maker.value), ast.Call)):
+            return f"line {line} does not make {name} on its own — take it out by hand"
+        if maker not in doomed:
+            doomed.append(maker)
+
+    # A named element is told things on lines that start from its name.
+    for statement in tree.body:
+        root = _root(statement.value) if isinstance(statement, ast.Expr) else None
+        if isinstance(root, ast.Name) and root.id in names:
+            doomed.append(statement)
+
+    # Anything else that reads one of those names stops the scene once it is gone.
+    inside = {id(node) for statement in doomed for node in ast.walk(statement)}
+    left = sorted(
+        (node.lineno, node.id) for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id in names and id(node) not in inside
+    )
+    if left:
+        return f"line {left[0][0]} still uses {left[0][1]} — nothing removed"
+
+    offsets = _offsets(source)
+    spans: list[tuple[int, int]] = []
+    for statement in doomed:
+        start, end = _span(source, statement)
+        first = offsets[statement.lineno]
+        last = offsets[(statement.end_lineno or statement.lineno) + 1]
+        rest = source[end:last].strip()
+        if source[first:start].strip() or (rest and not rest.startswith("#")):
+            return f"line {statement.lineno} holds another statement too — take it out by hand"
+        spans.append((first, last))
+
+    if not spans:
+        return None
+    spans.sort()
+    kept = "".join(source[spans[i][1] : spans[i + 1][0]] for i in range(len(spans) - 1))
+    return spans[0][0], spans[-1][1], kept
+
+
 def callLine(source: str, name: str, occurrence: int = 0) -> int:
     """
     Where a call is, for a caller that knows the name but not the line.

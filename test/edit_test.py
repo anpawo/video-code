@@ -23,6 +23,7 @@ from videocode.edit import (
     readArgument,
     removeArgument,
     removeCallSpan,
+    removeElementsSpan,
     setArgument,
     waitLinkSpan,
 )
@@ -305,6 +306,67 @@ check("a line that holds no chain", waitLinkSpan(MOVES, 1, ["fadeIn"], 0.5) is N
 check("a chain with none of those calls", waitLinkSpan(MOVES, 2, ["moveBy"], 0.5) is None)
 check("a line the file does not have — it belongs to another file", waitLinkSpan(MOVES, 40, ["fadeIn"], 0.5) is None)
 check("broken source", waitLinkSpan("title = Text(\n", 1, ["fadeIn"], 0.5) is None)
+
+# ── Removing clips ─────────────────────────────────────────────────────────
+def removed(source: str, made: list[tuple[int, str]]) -> str:
+    """The scene once those elements are gone, or the refusal itself."""
+    span = removeElementsSpan(source, made)
+    if not isinstance(span, tuple):
+        return repr(span)
+    start, end, text = span
+    edited = source[:start] + text + source[end:]
+    compile(edited, "scene.py", "exec")
+    return edited
+
+
+CLIPS = """from videocode import *
+
+title = Text("Hello").fadeIn()
+square = Square(side=1).opacity(0)
+square.wait(1).fadeIn()  # comes in late
+wait(2)
+square.hide(start=1.5)
+Circle(radius=0.5).fadeIn()
+label = (Text("two")
+         .fadeIn())
+title.fadeOut()"""
+
+section("removeElementsSpan — a clip goes with every line about it")
+check("the line that makes it, and each line that starts from its name, comment included",
+      removed(CLIPS, [(4, "square")]) == CLIPS.replace(
+          "square = Square(side=1).opacity(0)\nsquare.wait(1).fadeIn()  # comes in late\n", "").replace(
+          "square.hide(start=1.5)\n", ""))
+check("a line about it that is the file's last, with no newline after it",
+      removed(CLIPS, [(3, "title")]) == CLIPS.replace('title = Text("Hello").fadeIn()\n', "").replace("\ntitle.fadeOut()", "\n"))
+check("one with no name: its own line and nothing else",
+      removed(CLIPS, [(8, "Circle")]) == CLIPS.replace("Circle(radius=0.5).fadeIn()\n", ""))
+check("made over two lines, asked by either",
+      removed(CLIPS, [(10, "label")]) == removed(CLIPS, [(9, "label")]) == CLIPS.replace('label = (Text("two")\n         .fadeIn())\n', ""))
+check("several at once, and what stays between them stays",
+      removed(CLIPS, [(8, "Circle"), (3, "title")])
+      == CLIPS.replace('title = Text("Hello").fadeIn()\n', "").replace("Circle(radius=0.5).fadeIn()\n", "").replace("\ntitle.fadeOut()", "\n"))
+check("the same clip asked twice goes once", removed(CLIPS, [(8, "Circle"), (8, "Circle")]) == removed(CLIPS, [(8, "Circle")]))
+span = removeElementsSpan(CLIPS, [(4, "square")])
+check("one span, from the first line that goes to the end of the last",
+      span == (CLIPS.index("square ="), CLIPS.index("Circle("), CLIPS[CLIPS.index("wait(2)") : CLIPS.index("square.hide")]))
+
+LINKED = 'a = Square()\nb = Circle()\nb.nextTo(a)\nc = Text("à").fadeIn()  # é\nc.nextTo(a)\n'
+section("removeElementsSpan — what it refuses, in words")
+check("a line that stays still reads its name — the first such line is named",
+      removed(LINKED, [(1, "a")]) == repr("line 3 still uses a — nothing removed"))
+check("unless that line goes too: both picked",
+      removed(LINKED, [(1, "a"), (2, "b"), (4, "c")]) == "")
+check("an accent on a line that goes, and the comment after it", removed(LINKED, [(4, "c"), (2, "b"), (1, "a")]) == "")
+check("a name given to two things", removed("s = Square()\ns = Circle()\n", [(1, "s")]) == repr("line 2 still uses s — nothing removed"))
+check("made inside another call", removed("g = Group(Square())\n", [(1, "Square")]) == repr("line 1 does not make Square on its own — take it out by hand"))
+check("made in a loop", removed("for i in range(3):\n    Square().fadeIn()\n", [(2, "Square")]).startswith("'line 2 does not make Square"))
+check("a line that holds nothing", removed(CLIPS, [(2, "title")]).startswith("'line 2 does not make title"))
+check("a statement about a name does not make it", removed(CLIPS, [(5, "square")]).startswith("'line 5 does not make square"))
+check("a line that goes holds a statement that stays",
+      removed("s = Square()\nwait(1); s.fadeIn()\n", [(1, "s")]) == repr("line 2 holds another statement too — take it out by hand"))
+check("and the other way round", removed("s = Square()\ns.fadeIn(); wait(1)\n", [(1, "s")]).startswith("'line 2 holds another"))
+check("nothing asked", removeElementsSpan(CLIPS, []) is None)
+check("broken source", removeElementsSpan("s = Square(\n", [(1, "s")]) is None)
 
 # ── Accents ────────────────────────────────────────────────────────────────
 section("non-ASCII on the line — bytes are not characters")
