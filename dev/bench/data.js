@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797423257683,
+  "lastUpdate": 1797424216426,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -3209,6 +3209,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/3aa7253c76424380e18fe517fc9b7c5b32664354"
         },
         "date": 1797423257278,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "114927192+Eliotgourdoux@users.noreply.github.com",
+            "name": "Eliot Gourdoux",
+            "username": "Eliotgourdoux"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81dceaf50dd40df130f5276b51ddc73c06659994",
+          "message": "Merge pull request #490 from anpawo/feat/197-coloured-markers\n\ntimeline: coloured markers, and a Markers pane that jumps to them (#197)",
+          "timestamp": "2026-12-16T13:13:04+01:00",
+          "tree_id": "92a40c6f961346d2bcf9bebe2d6056b131319d86",
+          "url": "https://github.com/anpawo/video-code/commit/81dceaf50dd40df130f5276b51ddc73c06659994"
+        },
+        "date": 1797424215669,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
