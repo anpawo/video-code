@@ -2809,6 +2809,48 @@ ApplicationWindow {
         return true;
     }
 
+    // ⌘D: the selected clip's own line, written a second time right under it.
+    //
+    // A copy of the statement, not of the element: the timeline is a view of
+    // the code, so duplicating a clip is the edit a person would have typed —
+    // the same call under a name of its own, which the timeline then draws on
+    // a lane of its own. The name and the refusals are `duplicateSpan`'s, in
+    // edit.py, where the line is parsed rather than guessed at. The copy is
+    // selected afterwards, as in Premiere and Final Cut: the next gesture is
+    // for the new clip.
+    function duplicateSelected() {
+        const one = app.selectedElement;
+        if (one === null) {
+            source.say("select a clip to duplicate it");
+            return false;
+        }
+        if (one.line === undefined || one.line <= 0) {
+            source.say(one.n + " has no line of its own to copy");
+            return false;
+        }
+        if (!app.ownsLine(one.file))
+            return false;
+
+        const span = Shell.duplicateSpan(source.text, one.line);
+        if (!span.ok) {
+            source.say(span.message.length > 0 ? span.message : "could not copy line " + one.line);
+            return false;
+        }
+        // Where the copy starts and ends, counted before the buffer changes.
+        const first = source.text.slice(0, span.start).split("\n").length + (span.text.startsWith("\n") ? 1 : 0);
+        const last = first + span.text.replace(/^\n/, "").replace(/\n$/, "").split("\n").length - 1;
+        if (!source.replaceRange(span.start, span.end, span.text))
+            return false;
+
+        app.executeScene();
+        const made = app.shownScene.elements.findIndex((e) => e.line >= first && e.line <= last && app.fromOpenFile(e.file));
+        if (made >= 0)
+            app.selectedIndex = made;
+        const named = /^\s*([A-Za-z_]\w*)\s*[:=]/.exec(span.text);
+        source.say((named !== null ? named[1] : "a copy") + " under " + one.n + " · ⌘Z to take it back");
+        return true;
+    }
+
     // ── Placing something new, at a moment ────────────────────────────────
     //
     // A template is not an effect: it does not act on an element, it IS one. So
@@ -4630,6 +4672,15 @@ ApplicationWindow {
         sequence: Keymap.sequence("zoomFit")
         enabled: app.keyFree("zoomFit")
         onActivated: timeline.zoomToFit()
+    }
+    // ⌘D: the selected clip, duplicated — Premiere's and Final Cut's key.
+    // Held back while the caret is in the code pane, although ⌘ would let it
+    // through: it writes a line, and a line written by a key the person
+    // thought was the editor's is an edit nobody asked for.
+    Shortcut {
+        sequence: Keymap.sequence("duplicate")
+        enabled: app.keyFree("duplicate") && !source.typing
+        onActivated: app.duplicateSelected()
     }
     // ': Premiere's key for the Program Monitor's safe margins.
     Shortcut {

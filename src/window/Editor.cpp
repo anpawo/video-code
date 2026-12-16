@@ -1183,6 +1183,16 @@ QVariantMap VC::Editor::removeCallSpan(
     return answer;
 }
 
+QVariantMap VC::Editor::duplicateSpan(const QString& source, int line)
+{
+    try {
+        py::gil_scoped_acquire hold;
+        return spanAnswer(py::module::import("videocode.edit").attr("duplicateSpan")(source.toStdString(), line));
+    } catch (const py::error_already_set&) {
+    }
+    return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
+}
+
 QString VC::Editor::readArgument(
     const QString& source, int line, const QString& call, const QString& name, int occurrence
 )
