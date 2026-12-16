@@ -169,6 +169,11 @@ int main()
         check("a 2x ramp walks the file two frames a frame", fast.sourceFrameAt(15) == 20);
         check("after it, the plain count resumes", fast.sourceFrameAt(25) == 25);
 
+        const PlaybackMap                         unordered = map(R"({"speedRamps": [[60, 500, 0.5], [0, 10, 3.0], [50, 50, 2.0]]})", 100);
+        const std::vector<PlaybackMap::SpeedRamp> ramps = unordered.speedRamps;
+        check("ramps are kept in playback order, empty ones dropped", ramps.size() == 2 && ramps[0].playbackStart == 0 && ramps[1].rate == 0.5);
+        check("a ramp past the end stops at it", ramps[1].playbackEnd == 100);
+
         const PlaybackMap frozen = map(R"({"speedRamps": [[10, 20, 0]]})", 100);
         check("a rate of 0 stays on the ramp's first frame", frozen.sourceFrameAt(17) == 10);
 
@@ -195,8 +200,8 @@ int main()
         // encodeURIComponent, which is what ClipFrames.qml writes with.
         auto encodeURIComponent = [](const QString& text) { return QString::fromUtf8(QUrl::toPercentEncoding(text, "!'()*")); };
 
-        const QString spec = QString::fromUtf8(R"({"filepath": "/Users/me/Vidéos/l'été (1) 100% #2 ?.mp4", "cuts": [[5, 8]]})");
-        const auto    request = VC::ClipFrames::parseId(throughQt("image://clipframe/42/" + encodeURIComponent(spec)));
+        const QString                                spec = QString::fromUtf8(R"({"filepath": "/Users/me/Vidéos/l'été (1) 100% #2 ?.mp4", "cuts": [[5, 8]]})");
+        const std::optional<VC::ClipFrames::Request> request = VC::ClipFrames::parseId(throughQt("image://clipframe/42/" + encodeURIComponent(spec)));
         check("the film frame", request.has_value() && request->filmFrame == 42);
         check("the playback, byte for byte: spaces, accents, quote, % # ? included", request.has_value() && request->spec == spec);
         check("no frame, refused", !VC::ClipFrames::parseId("nothing").has_value() && !VC::ClipFrames::parseId("x/{}").has_value());
