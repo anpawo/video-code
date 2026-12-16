@@ -90,6 +90,10 @@ QtObject {
         { id: "markOut",     label: "Mark out",           where: "Transport", only: "outside the code pane" },
         { id: "clearMarks",  label: "Clear the range",    where: "Transport", only: "outside the code pane" },
         { id: "zoomFit",     label: "Zoom to fit",        where: "Timeline",  only: "outside the code pane" },
+        // The timeline's own, answered only while it has the focus: ⌫ is a
+        // key the code pane deletes characters with.
+        { id: "removeClips", label: "Remove the picked clips", where: "Timeline", scope: "timeline", only: "on the timeline",
+          says: ["Each one's line, and every line that starts from its name.", "⇧-click picks several."] },
         // Premiere's key for the same overlay. Bare, so a caret in the code
         // pane keeps it: an apostrophe is something a scene is written with.
         { id: "safeMargins", label: "Safe margins",       where: "Transport", only: "outside the code pane",
@@ -135,6 +139,7 @@ QtObject {
         "markOut":    "O",
         "clearMarks": "Shift+X",
         "zoomFit":    "Shift+Z",
+        "removeClips": "Backspace",
         "safeMargins": "'",
         "redo":       "Cmd+Y",
         "moveUp":     "Cmd+↑",
