@@ -186,10 +186,15 @@ ApplicationWindow {
             source.say(direction > 0 ? "no marker after this one" : "no marker before this one");
             return;
         }
-        // Placing the playhead stops play, the way scrubbing to it does.
+        goToMarker(best);
+    }
+
+    // One way onto a marker, for the keys and for a line of the Markers pane.
+    // Placing the playhead stops play, the way scrubbing to it does.
+    function goToMarker(mark) {
         playing = false;
-        seekTo(best.at);
-        source.say(best.n);
+        seekTo(mark.at);
+        source.say(mark.n);
     }
 
     readonly property var selectedElement:
@@ -224,6 +229,7 @@ ApplicationWindow {
         "timeline": timeline,
         "agent": agent,
         "inspector": inspector,
+        "markers": markerList,
         "code": source
     })
 
@@ -239,6 +245,7 @@ ApplicationWindow {
         "timeline": "Timeline",
         "agent": "Agent",
         "inspector": "Inspector",
+        "markers": "Markers",
         "code": "Code"
     })
 
@@ -264,7 +271,7 @@ ApplicationWindow {
         codeShown = shown.indexOf("code") >= 0;
     }
 
-    readonly property var panelKeys: ["media", "library", "preview", "timeline", "agent", "inspector", "code"]
+    readonly property var panelKeys: ["media", "library", "preview", "timeline", "agent", "inspector", "markers", "code"]
 
     property var tree: defaultTree()
 
@@ -2320,12 +2327,14 @@ ApplicationWindow {
             line: w.line
         }));
         // The moments the scene named with `timestamp()`. Flags on the ruler,
-        // and stops for the marker keys.
+        // lines in the Markers pane, and stops for the marker keys. The colour
+        // is "" when the scene gave none: the flag then keeps the ruler's ink.
         const markers = (model.markers || []).map((m) => ({
             at: m.frame / fps,
             n: m.name,
             line: m.line !== undefined ? m.line : 0,
-            file: m.file !== undefined ? m.file : ""
+            file: m.file !== undefined ? m.file : "",
+            color: typeof m.color === "string" ? m.color : ""
         }));
         let rows = [];
         let byLine = ({});
@@ -3856,7 +3865,7 @@ ApplicationWindow {
                 stale: execStale,
                 warnings: source.runFlaws.map((f) => ({ line: f.range.start.line + 1, message: f.message }))
             },
-            markers: shownScene.markers.map((m) => ({ name: m.n, at: m.at, line: m.line })),
+            markers: shownScene.markers.map((m) => ({ name: m.n, at: m.at, line: m.line, color: m.color !== undefined && m.color.length > 0 ? m.color : null })),
             sound: Shell.hasAudio ? "ready" : (Shell.audioWhy.length > 0 ? Shell.audioWhy : "none"),
             elements: shownScene.elements.length,
             // Said, so a screenshot's rectangles are not read as the scene's.
@@ -3880,7 +3889,10 @@ ApplicationWindow {
                 const hit = shownScene.markers.find((m) => m.n === at);
                 if (hit === undefined)
                     return { ok: false, error: "no marker named " + at + " — markers: " + shownScene.markers.map((m) => m.n).join(", ") };
-                at = hit.at;
+                // The path a line of the Markers pane takes when clicked, so
+                // driving the editor from outside checks the gesture itself.
+                goToMarker(hit);
+                return { ok: true, playhead: playhead };
             }
             if (typeof at !== "number" || isNaN(at))
                 return { ok: false, error: "seek wants at=<seconds> or at=<marker name>" };
@@ -4541,6 +4553,16 @@ ApplicationWindow {
         onCarrying: (template, values, x, y) => app.carryTemplate(template, values, x, y)
         onDropped: (template, values, x, y) => app.dropTemplate(template, values, x, y)
         onReleased: app.carried = null
+    }
+
+    // Every `timestamp()` of the scene as a list; a click puts the playhead on it.
+    MarkersPanel {
+        id: markerList
+        visible: false
+        markers: app.shownScene.markers !== undefined ? app.shownScene.markers : []
+        fps: app.execFps > 0 ? app.execFps : 30
+        playhead: app.playhead
+        onPicked: (mark) => app.goToMarker(mark)
     }
 
     MediaPanel {

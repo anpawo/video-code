@@ -16,7 +16,8 @@ render writes from `timestamp()` — which it prints at the end, in the form a
 description box takes.
 
 Opening it exercises the editor's half: the markers on the ruler (⇧← / ⇧→ jump
-between them), the caret lighting the bar its line makes (⌘⏎ plays from there),
+between them, "the numbers" in the colour its `timestamp()` gave it) and in the
+Markers pane (a click on one goes there), the caret lighting the bar its line makes (⌘⏎ plays from there),
 the easing curve on each effect row, and File → Export Video… (⌘E).
 """
 
@@ -111,7 +112,7 @@ cut(badge, travelling)
 
 
 # ── 4. Data, with the number riding its bar ──────────────────────────────────
-timestamp("the numbers")
+timestamp("the numbers", color=BLUE_A)
 
 with shot() as figures:
     board = Leaderboard(
