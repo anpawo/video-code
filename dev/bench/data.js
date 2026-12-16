@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797426034415,
+  "lastUpdate": 1797427498044,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -3386,6 +3386,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/b115a52db09472663dd574da9c402f9103071778"
         },
         "date": 1797426033960,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "114927192+Eliotgourdoux@users.noreply.github.com",
+            "name": "Eliot Gourdoux",
+            "username": "Eliotgourdoux"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9006c0cf05b4c1b66687d9b4c32e666940b51a38",
+          "message": "timeline: a video clip shows its frames, one every 120 px (#190) (#492)\n\n* engine: the render and the timeline read one playback map (#190)\n\nA Video's cuts, speed ramps, holds and origin are parsed and mapped by\nPlaybackMap, a header-only class, instead of private members of Video.\nThe code moved as it was: Video::getMesh asks the map for the file's frame\nat a film frame and plays exactly what it played before.\n\nThe timeline's thumbnails need the same answer without a Vulkan context,\nso the map is pinned by unit tests in video-code-tests.\n\n* timeline: a video clip shows its frames, one every 120 px (#190)\n\nThe scene model gives each Video row its playback (file, origin, cuts,\nspeed ramps, holds). ClipFrames.qml lays one slot every 120 px of screen\ninside the bar, only for the slots in view, and asks image://clipframe for\nthe film frame at each slot.\n\nClipFrameProvider maps that film frame to the file's frame with the same\nPlaybackMap the renderer uses, so the strip shows what the film plays\nthere. It decodes on Qt's image reader thread, keeps the pictures in a\n24 MiB LRU keyed by file, modification stamp, frame and height, and keeps\none decoder open for the last file asked.\n\nThe frames asked for sit on a power-of-two grid of the zoom, so zooming\ninside one octave reuses decoded pictures instead of decoding new ones.\nEditor only: nothing here reaches a render.\n\n* test: the clip frames are checked through a windowless editor (#190)\n\nA two-colour clip (one second red, one blue) is asked of image://clipframe\nthe way the timeline asks, and read back off a screenshot: a frame in the\nfirst second is red, one in the second blue, and the same frame of the clip\nwith its first second cut, or the clip pushed one second later, swaps\ncolour. A file that is not there gives no picture. The row a Video makes on\nthe timeline is checked to carry its playback.\n\ndocs/FEATURES.md says where the playback map lives and who reads it.\n\n* test: the clip frame probes hang off the window's content item (#190)\n\nApplicationWindow has no overlay property, so every probe failed to be\ncreated. The probes now sit in the content item, read at its window\nposition, and a refused probe says why.\n\n---------\n\nCo-authored-by: Eliot GOURDOUX <eliotgourdoux@eliots-macbook-air3.home>",
+          "timestamp": "2026-12-16T14:22:53+01:00",
+          "tree_id": "28f5db86368e9188037bbd735c5ef36752e21071",
+          "url": "https://github.com/anpawo/video-code/commit/9006c0cf05b4c1b66687d9b4c32e666940b51a38"
+        },
+        "date": 1797427497121,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
