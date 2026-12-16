@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797424720687,
+  "lastUpdate": 1797426034415,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -3327,6 +3327,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/d207fff6bc84666d7878dc785d92456ef583f4e5"
         },
         "date": 1797424720032,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "114927192+Eliotgourdoux@users.noreply.github.com",
+            "name": "Eliot Gourdoux",
+            "username": "Eliotgourdoux"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b115a52db09472663dd574da9c402f9103071778",
+          "message": "timeline: pick several clips, drag them as one, ⌫ removes them (#194) (#494)\n\n* edit: take several elements out of a scene as one span (#194)\n\nremoveElementsSpan drops the statement that makes each element and every\ntop-level statement that starts from its name, and returns one span so the\nwhole removal is one undo step. It refuses in words when a line that stays\nstill reads one of those names, when an element is made inside something\nelse, or when a line to remove holds another statement.\n\n* editor: hand removeElementsSpan to the chrome, and let a scripted click hold ⇧ or ⌘ (#194)\n\nShell.removeElementsSpan wraps the Python span for QML. A key spec Click:x,y\nnow takes shift or cmd after the point, the way Drag: already did, so a test\ncan ⇧-click a clip; any other word after the point is refused. Backspace and\nDelete are named keys for VC_KEYS and tell key.\n\n* timeline: ⇧-click picks several clips, a drag moves them as one, ⌫ removes them (#194)\n\nA click picks one clip and ⇧-click picks one more or lets one go; the picks\nare drawn like the selection and let go with it. Dragging the body of a\npicked clip writes every picked clip's own .wait(n), planned on the text as\nit stands and written as one range. Without ⌘ each gap one of them pushes\ngives the time back in turn, the earliest first, and the whole gesture folds\ninto one undo step. The code pane lights the line of every clip in the hand.\n\n⌫ with the timeline in focus removes the picked clips through\nremoveElementsSpan, as one undo step, and refuses in words while a line that\nstays still reads one of their names. With nothing picked by hand it says how\nto pick: the selection that always rests on the first lane is never removed.\n\n* test: drag the picked clips free of the magnets (#194)\n\nWith ⇧ held the dragged edge caught the 0.4 s magnet where the other\nclips end, so the half second became 0.37. Drag free instead, and read\nthe written wait off the line: where the clip starts decides whether\nhalf a second of hand writes 0.5 or 0.51.\n\n---------\n\nCo-authored-by: Eliot GOURDOUX <eliotgourdoux@eliots-macbook-air3.home>",
+          "timestamp": "2026-12-16T13:58:43+01:00",
+          "tree_id": "cb20e92f1d90a44048bbc7b1c539073e6859e2dd",
+          "url": "https://github.com/anpawo/video-code/commit/b115a52db09472663dd574da9c402f9103071778"
+        },
+        "date": 1797426033960,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
