@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797424216426,
+  "lastUpdate": 1797424720687,
   "repoUrl": "https://github.com/anpawo/video-code",
   "entries": {
     "Benchmark": [
@@ -3268,6 +3268,65 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/anpawo/video-code/commit/81dceaf50dd40df130f5276b51ddc73c06659994"
         },
         "date": 1797424215669,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "bake/applyCalls",
+            "value": 21767,
+            "unit": "count"
+          },
+          {
+            "name": "bake/entries",
+            "value": 18980,
+            "unit": "count"
+          },
+          {
+            "name": "bake/inputs",
+            "value": 564,
+            "unit": "count"
+          },
+          {
+            "name": "render/msPerFrame",
+            "value": 6.5429,
+            "unit": "ms"
+          },
+          {
+            "name": "render/total",
+            "value": 2.4732,
+            "unit": "s"
+          },
+          {
+            "name": "render/load",
+            "value": 0.5103,
+            "unit": "s"
+          },
+          {
+            "name": "render/peakRss",
+            "value": 461.2031,
+            "unit": "MB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "114927192+Eliotgourdoux@users.noreply.github.com",
+            "name": "Eliot Gourdoux",
+            "username": "Eliotgourdoux"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d207fff6bc84666d7878dc785d92456ef583f4e5",
+          "message": "Merge pull request #491 from anpawo/feat/192-track-eye-speaker\n\nfeat: eye and speaker per track write .opacity(0) and .mute() (#192)",
+          "timestamp": "2026-12-16T13:33:45+01:00",
+          "tree_id": "1b3303a47ceb32ce5c0d4baf15870812a10e9c80",
+          "url": "https://github.com/anpawo/video-code/commit/d207fff6bc84666d7878dc785d92456ef583f4e5"
+        },
+        "date": 1797424720032,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
