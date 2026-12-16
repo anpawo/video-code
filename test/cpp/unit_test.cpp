@@ -14,13 +14,17 @@
 // a shader that receives 24 of its 30 uniforms renders a plausible image, and
 // 87 golden comparisons cannot tell that apart from the right one.
 
+#include <QByteArray>
+#include <QUrl>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "agent/LineDiff.hpp"
 #include "compiler/LoudnormMode.hpp"
+#include "input/media/PlaybackMap.hpp"
 #include "shader/IFragmentShader.hpp"
+#include "window/ClipFrames.hpp"
 
 static int failures = 0;
 
@@ -136,6 +140,92 @@ int main()
         LoudnormPass2 wide = quieter;
         wide.measuredLRA = 12;
         check("a measured range above the target range: dynamic", !loudnormLinear(wide));
+    }
+
+    // The renderer and the timeline's thumbnails both read this map (#190), so
+    // what is pinned here is what the film plays AND what the strip shows.
+    section("PlaybackMap — the file's frame at a film frame, for the render and the timeline");
+    {
+        auto map = [](const char* args, size_t frames) {
+            return PlaybackMap(nlohmann::json::parse(args).get<nlohmann::json::object_t>(), frames);
+        };
+
+        const PlaybackMap plain = map("{}", 100);
+        check("no args: film frame n is file frame n", plain.sourceFrameAt(0) == 0 && plain.sourceFrameAt(42) == 42);
+        check("past the file's end, its last frame", plain.sourceFrameAt(500) == 99);
+
+        const PlaybackMap late = map(R"({"originFrame": 30})", 100);
+        check("before the frame the script put it on, the first frame", late.sourceFrameAt(10) == 0);
+        check("then counted from there", late.sourceFrameAt(35) == 5);
+
+        const PlaybackMap cut = map(R"({"cuts": [[10, 20]]})", 100);
+        check("a cut skips its frames", cut.sourceFrameAt(9) == 9 && cut.sourceFrameAt(10) == 20);
+        check("and shortens the clip by as many", cut.playbackLength == 90 && cut.sourceFrameAt(95) == 99);
+
+        const PlaybackMap merged = map(R"({"cuts": [[8, 15], [5, 10], [90, 2147483647]]})", 100);
+        check("overlapping cuts merge, and a cut past the end stops at it", merged.cuts.size() == 2 && merged.cuts[0] == std::pair<size_t, size_t>{5, 15} && merged.cuts[1].second == 100);
+
+        const PlaybackMap fast = map(R"({"speedRamps": [[10, 20, 2.0]]})", 100);
+        check("a 2x ramp walks the file two frames a frame", fast.sourceFrameAt(15) == 20);
+        check("after it, the plain count resumes", fast.sourceFrameAt(25) == 25);
+
+        const PlaybackMap                         unordered = map(R"({"speedRamps": [[60, 500, 0.5], [0, 10, 3.0], [50, 50, 2.0]]})", 100);
+        const std::vector<PlaybackMap::SpeedRamp> ramps = unordered.speedRamps;
+        check("ramps are kept in playback order, empty ones dropped", ramps.size() == 2 && ramps[0].playbackStart == 0 && ramps[1].rate == 0.5);
+        check("a ramp past the end stops at it", ramps[1].playbackEnd == 100);
+
+        const PlaybackMap frozen = map(R"({"speedRamps": [[10, 20, 0]]})", 100);
+        check("a rate of 0 stays on the ramp's first frame", frozen.sourceFrameAt(17) == 10);
+
+        const PlaybackMap reversed = map(R"({"speedRamps": [[10, 40, -1]]})", 100);
+        check("a negative rate plays backwards and stops at the first frame", reversed.sourceFrameAt(14) == 6 && reversed.sourceFrameAt(30) == 0);
+
+        const PlaybackMap held = map(R"({"holds": [[5, 3]]})", 100);
+        check("a hold stays on its frame", held.sourceFrameAt(5) == 5 && held.sourceFrameAt(7) == 5);
+        check("then plays on from that same frame", held.sourceFrameAt(8) == 5 && held.sourceFrameAt(9) == 6);
+        check("and the clip is longer by what it holds", held.playbackLength == 103);
+
+        const PlaybackMap all = map(R"({"originFrame": 30, "cuts": [[0, 10]], "holds": [[2, 4]]})", 100);
+        check("origin, then hold, then cut", all.sourceFrameAt(32) == 12 && all.sourceFrameAt(36) == 12 && all.sourceFrameAt(37) == 13);
+    }
+
+    section("ClipFrames — the address a strip writes reaches the provider whole");
+    {
+        // What Qt does to an image URL before the provider sees it (imageId()
+        // in qquickpixmapcache.cpp): parse the string, print the path back
+        // PrettyDecoded, drop the leading slash.
+        auto throughQt = [](const QString& url) {
+            return QUrl(url).toString(QUrl::RemoveScheme | QUrl::RemoveAuthority).mid(1);
+        };
+        // encodeURIComponent, which is what ClipFrames.qml writes with.
+        auto encodeURIComponent = [](const QString& text) { return QString::fromUtf8(QUrl::toPercentEncoding(text, "!'()*")); };
+
+        const QString                                spec = QString::fromUtf8(R"({"filepath": "/Users/me/Vidéos/l'été (1) 100% #2 ?.mp4", "cuts": [[5, 8]]})");
+        const std::optional<VC::ClipFrames::Request> request = VC::ClipFrames::parseId(throughQt("image://clipframe/42/" + encodeURIComponent(spec)));
+        check("the film frame", request.has_value() && request->filmFrame == 42);
+        check("the playback, byte for byte: spaces, accents, quote, % # ? included", request.has_value() && request->spec == spec);
+        check("no frame, refused", !VC::ClipFrames::parseId("nothing").has_value() && !VC::ClipFrames::parseId("x/{}").has_value());
+        check("no playback, refused", !VC::ClipFrames::parseId("42/").has_value());
+    }
+
+    section("ClipFrames — a picture is kept by file, frame and height, within a budget");
+    {
+        using VC::ClipFrames::cacheKey;
+        const QString one = cacheKey("/a.mp4", "1:2", 10, 52);
+        check("another frame is another picture", one != cacheKey("/a.mp4", "1:2", 11, 52));
+        check("another height is another picture", one != cacheKey("/a.mp4", "1:2", 10, 104));
+        check("the file saved again is another picture", one != cacheKey("/a.mp4", "1:3", 10, 52));
+        check("the same three are the same picture", one == cacheKey("/a.mp4", "1:2", 10, 52));
+
+        VC::ClipFrames::FrameCache<QByteArray> kept(100);
+        kept.insert("a", QByteArray(10, 'a'), 40);
+        kept.insert("b", QByteArray(10, 'b'), 40);
+        // Finding `a` makes it the most recently used, so `b` is the one to go.
+        check("a picture kept is found", kept.find("a") == QByteArray(10, 'a'));
+        kept.insert("c", QByteArray(10, 'c'), 40);
+        check("past the budget, the least recently used goes", !kept.find("b").has_value() && kept.find("a").has_value() && kept.find("c").has_value());
+        check("what is kept stays within the budget", kept.usedKiB() <= 100);
+        check("a picture larger than the whole budget is not kept", !kept.insert("huge", QByteArray(1, 'h'), 101) && !kept.find("huge").has_value());
     }
 
     std::printf("\n%s\n", failures == 0 ? "\033[32mAll checks passed.\033[0m" : "\033[31mFAILED\033[0m");

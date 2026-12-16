@@ -114,6 +114,9 @@ VC::Editor::Editor(QObject* parent)
     // temporary images to write, no format to encode, and Qt caches what it has
     // already drawn.  The engine takes ownership.
     _engine.addImageProvider(QStringLiteral("thumb"), new ThumbProvider);
+    // And the timeline's: the frame a video clip plays at each point of its
+    // bar, which only the engine can say once cuts and speed ramps are in it.
+    _engine.addImageProvider(QStringLiteral("clipframe"), new ClipFrameProvider);
 
     _engine.addImportPath(qmlDirectory());
     _mainFile = QDir(qmlDirectory()).filePath("VideoCode/Main.qml");

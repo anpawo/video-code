@@ -12,6 +12,7 @@
 #include <functional>
 #include <opencv2/videoio.hpp>
 
+#include "input/media/PlaybackMap.hpp"
 #include "input/shape/BezierPath.hpp"
 
 class Video final : public BezierPath
@@ -34,11 +35,11 @@ public:
     // frames the picture skips, and the rate those frames are counted in.
     std::string filepath() const { return _baseArgs.at("filepath").get<std::string>(); }
 
-    const std::vector<std::pair<size_t, size_t>>& cuts() const { return _cuts; }
+    const std::vector<std::pair<size_t, size_t>>& cuts() const { return _playback.cuts; }
 
     // Where the picture holds: (playback frame, frames held), sorted. The sound
     // is silent over the same frames so the two stay together after a hold.
-    const std::vector<std::pair<size_t, size_t>>& holds() const { return _holds; }
+    const std::vector<std::pair<size_t, size_t>>& holds() const { return _playback.holds; }
 
     double sourceFps() const { return _video.get(cv::CAP_PROP_FPS); }
 
@@ -54,27 +55,10 @@ protected:
 
 private:
 
-    // A speed-ramp segment: over playback-space range [playbackStart, playbackEnd),
-    // the source index advances at `rate` source-frames per playback-frame instead
-    // of the implicit 1x (0 = freeze-frame, negative = reverse). Anchored on the
-    // plain cuts-only mapping of `playbackStart` — see mapToSourceIndex.
-    struct SpeedRamp
-    {
-        size_t playbackStart;
-        size_t playbackEnd;
-        double rate;
-    };
-
-    size_t mapToSourceIndex(size_t playbackIndex) const;
-    size_t mapCutsOnly(size_t playbackIndex) const;
-    size_t unhold(size_t playbackIndex) const;
-
-    cv::VideoCapture                       _video;
-    cv::Mat                                _currentFrame;
-    size_t                                 _lastIndex{SIZE_MAX};
-    VkDescriptorSet                        _descriptor{VK_NULL_HANDLE};
-    std::function<void(const cv::Mat&)>    _reupload;
-    std::vector<std::pair<size_t, size_t>> _cuts;       // sorted, merged, non-overlapping [start, end) ranges of source frames to skip
-    std::vector<SpeedRamp>                 _speedRamps; // sorted, non-overlapping playback-space ranges with a non-default rate
-    std::vector<std::pair<size_t, size_t>> _holds;      // (playback frame, frames held), sorted by frame
+    cv::VideoCapture                    _video;
+    cv::Mat                             _currentFrame;
+    size_t                              _lastIndex{SIZE_MAX};
+    VkDescriptorSet                     _descriptor{VK_NULL_HANDLE};
+    std::function<void(const cv::Mat&)> _reupload;
+    PlaybackMap                         _playback; // cuts, ramps, holds, origin: the source frame at a film frame, shared with the timeline's thumbnails
 };

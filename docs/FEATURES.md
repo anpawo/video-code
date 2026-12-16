@@ -98,6 +98,17 @@ in one param. **Cons**: nearest-frame sampling only (no frame blending for
 slow-mo); a `cuts` boundary *inside* a ramp window isn't re-applied by the
 ramp's rate math (documented in the docstring).
 
+In the engine, one class answers which frame of the file plays at a frame of
+the film: `PlaybackMap` (`include/input/media/PlaybackMap.hpp`) holds the
+clip's origin, its cuts, its holds and each `SpeedRamp` window. The renderer
+asks it, and so does the editor's timeline, where a video clip shows one frame
+every 120 px of the bar (#190). Those frames come from `ClipFrameProvider`
+(`image://clipframe`, `src/window/ThumbProvider.cpp`): each `Request` names a
+film frame and the clip's playback, the map turns it into the file's frame,
+and the picture is decoded off the UI thread and kept in a 24 MiB
+`FrameCache`. The timeline therefore shows the frame the film plays at that
+point, cuts, ramps and holds included. Editor only: a render never reads it.
+
 ### Motion tracking (`video.track` + `attachTo`)
 
 ```python

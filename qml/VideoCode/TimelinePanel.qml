@@ -898,6 +898,26 @@ Item {
                                                ? Qt.lighter(bar.hue, 1.3)
                                                : Qt.darker(bar.hue, 1.35))))
 
+                        // ── What a video clip shows ──────────────────────
+                        // One frame every 120 px, the one the film plays there
+                        // (ClipFrames.qml). First, so the hatching and the name
+                        // are drawn over it.
+                        ClipFrames {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            visible: !bar.away && lane.modelData.video !== undefined
+                                     && lane.modelData.video.length > 0
+                            playback: lane.modelData.video !== undefined ? lane.modelData.video : ""
+                            // Dragged whole, the clip carries its pictures with
+                            // it; trimmed at its in edge, they stay on the film
+                            // time they play at.
+                            start: lane.modelData.l + (bar.heldIn !== bar.heldOut ? bar.heldIn : 0)
+                            pxPerSecond: root.pxPerSecond
+                            fps: root.scene.fps !== undefined ? root.scene.fps : 30
+                            viewLeft: flick.contentX - lanes.x - bar.x - 2
+                            viewWidth: flick.width
+                        }
+
                         // ── A fault the run found on this element ────────
                         // Hazard hatching, the mark every editing tool uses for
                         // "do not trust this yet". Diagonal because nothing else

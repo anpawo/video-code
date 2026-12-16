@@ -2388,6 +2388,9 @@ ApplicationWindow {
                 // CALL, and the call is spelled with this.
                 cls: element.kind,
                 index: element.index,
+                // A video's playback (file, cuts, ramps, holds), encoded once
+                // for the address its frames are asked at: ClipFrames.qml.
+                video: element.video !== undefined ? encodeURIComponent(JSON.stringify(element.video)) : "",
                 // Empty on a clean element, which is how the timeline knows
                 // whether to stripe the bar at all.
                 flaws: mine,
@@ -2431,6 +2434,8 @@ ApplicationWindow {
                     parent.members.push(partOf(parent, 1));
                 parent.members.push(partOf(one, parent.members.length + 1));
                 parent.flaws = parent.flaws.concat(one.flaws);
+                // One clip's frames drawn across several would be a lie.
+                parent.video = "";
                 parent.l = Math.min(parent.l, one.l);
                 parent.d = Math.max(parent.d, one.l + one.d - parent.l);
                 continue;
