@@ -25,7 +25,7 @@ sys.path.insert(0, ".")
 sys.path.insert(0, "test")
 from helpers import check, needsFile, needsRenderer, needsTool, section, summary
 
-from videocode.context import Context, timestamp
+from videocode.context import Context, Timestamp, timestamp
 from videocode.serialize import execSource
 
 FPS = 30
@@ -265,6 +265,13 @@ except ValueError:
     refusedDirectly = True
 check("a bad colour raises ValueError and records no marker",
       refusedDirectly and len(Context.events) == before)
+
+# A marker made by the library rather than written in a scene names no place
+# and no colour: no file, line 0 — the line the editor reads as "nowhere" —
+# and the ruler's ink.
+bare = Timestamp("made by the library", 12)
+check("a Timestamp given only a name and a frame has no place and no colour",
+      (bare.name, bare.time, bare.file, bare.line, bare.color) == ("made by the library", 12, "", 0, None))
 
 # ── Where a new statement can go ───────────────────────────────────────────
 section("every element carries the lines that touched it")
