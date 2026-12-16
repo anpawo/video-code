@@ -9,6 +9,7 @@ from videocode.constants import FRAMERATE, WORLD_TO_SCREEN_RATIO
 from videocode.context import Context
 from videocode.input.media.Image import _fitToRatio
 from videocode.input.media.TrackedPath import TrackedPath
+from videocode.shader.vertexShader.args import args
 
 
 __all__ = ["Video", "TrackedPath"]
@@ -230,6 +231,19 @@ class Video(Polygon):
             merci.waitFor(marius.end).fadeIn()
         """
         return self._ownEnd / FRAMERATE
+
+    def mute(self) -> Self:
+        """
+        Silence the file's own sound from where this is written, the picture
+        untouched — what the speaker of the clip's track head writes:
+
+            clip = Video("interview.mp4").mute()
+
+        Taken off by deleting the link: a clip has no `volume` of its own to
+        set back, only this claim of zero, read by the mix frame by frame the
+        way a `Sound`'s volume is.
+        """
+        return self.apply(args("volume", 0))
 
     def generateVertices(self) -> list[point]:
         if self.width is None or self.height is None:

@@ -60,6 +60,15 @@ Item {
 
     signal elementPicked(int index)
 
+    // The eye and the speaker of a track head. Each one writes the scene —
+    // `.opacity(0)`, `.mute()` straight after the call that made the element —
+    // so the panel only asks; Main writes. What they show is read off the
+    // code: "line:Call" for every call already carrying the link.
+    signal hideToggled(var element)
+    signal muteToggled(var element)
+    property var hiddenLines: []
+    property var mutedLines: []
+
     // hh:mm:ss:ff, the way an NLE writes a moment; `full` keeps the hours.
     function timecode(seconds, full) {
         const fps = root.scene.fps !== undefined ? root.scene.fps : 30;
@@ -660,6 +669,36 @@ Item {
                     font.family: Theme.ui
                     font.pixelSize: 11
                     font.weight: Font.DemiBold
+                }
+
+                // A template's clip is a call that may return nothing, so a
+                // link written after it could break the scene; a sound has no
+                // picture to hide. The slots stay, so the column lines up.
+                Row {
+                    id: switches
+                    readonly property string key: head.element.line + ":" + head.element.cls
+                    readonly property bool writable: head.element.kind !== "template" && head.element.line > 0
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    spacing: 1
+
+                    TrackSwitch {
+                        mark: "eye"
+                        opacity: switches.writable && head.element.kind !== "sound" ? 1 : 0
+                        enabled: opacity > 0
+                        off: root.hiddenLines.indexOf(switches.key) >= 0
+                        tip: off ? "Show — takes .opacity(0) off line " + head.element.line
+                                 : "Hide — writes .opacity(0) on line " + head.element.line
+                        onToggled: root.hideToggled(head.element)
+                    }
+                    TrackSwitch {
+                        mark: "speaker"
+                        opacity: switches.writable && (head.element.kind === "sound" || head.element.kind === "video") ? 1 : 0
+                        enabled: opacity > 0
+                        off: root.mutedLines.indexOf(switches.key) >= 0
+                        tip: off ? "Unmute — takes .mute() off line " + head.element.line
+                                 : "Mute — writes .mute() on line " + head.element.line
+                        onToggled: root.muteToggled(head.element)
+                    }
                 }
 
                 Rectangle {

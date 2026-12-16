@@ -2809,6 +2809,44 @@ ApplicationWindow {
         return true;
     }
 
+    // ── The eye and the speaker of a track head ───────────────────────────
+    // A Premiere gesture, written as code: the eye puts `.opacity(0)` straight
+    // after the call that made the element, the speaker `.mute()`, and a second
+    // click takes the same link back off — the line exactly as it was. What the
+    // switches show is read off the code the scene was last run from, once for
+    // every head, rather than remembered by the panel.
+    property var hiddenLines: []
+    property var mutedLines: []
+
+    onLiveSceneChanged: {
+        app.hiddenLines = Shell.linkedLines(app.execText, "opacity(0)");
+        app.mutedLines = Shell.linkedLines(app.execText, "mute()");
+    }
+
+    function toggleLink(element, link) {
+        if (element === null || element.line === undefined || element.line <= 0)
+            return false;
+        if (element.kind === "template") {
+            source.say(element.n + " is a template — a link after its call could break the scene");
+            return false;
+        }
+        if (!app.ownsLine(element.file))
+            return false;
+
+        const span = Shell.linkToggleSpan(source.text, element.line, element.cls, link);
+        if (!span.ok) {
+            source.say("no " + element.cls + "() on line " + element.line + " to write ." + link + " after");
+            return false;
+        }
+        if (!source.replaceRange(span.start, span.end, span.text))
+            return false;
+
+        app.executeScene();
+        source.say((span.text.length > 0 ? "wrote ." + link + " on line " : "took ." + link + " off line ")
+                   + element.line + " · ⌘Z to undo");
+        return true;
+    }
+
     // ── Placing something new, at a moment ────────────────────────────────
     //
     // A template is not an effect: it does not act on an element, it IS one. So
@@ -4379,6 +4417,10 @@ ApplicationWindow {
         snapPoints: app.snapPoints
         onElementPicked: (index) => app.selectedIndex = index
         onLanesOrderChanged: Qt.callLater(app.holdSelection)
+        hiddenLines: app.hiddenLines
+        mutedLines: app.mutedLines
+        onHideToggled: (element) => app.toggleLink(element, "opacity(0)")
+        onMuteToggled: (element) => app.toggleLink(element, "mute()")
     }
 
     // The clip you clicked, as rows in the dock — the Inspector of Palmier Pro
