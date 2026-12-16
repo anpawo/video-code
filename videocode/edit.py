@@ -508,6 +508,110 @@ def removeCallSpan(
     return receiverEnd, end, ""
 
 
+def _link(link: str) -> ast.Call | None:
+    """`opacity(0)` as the call it spells, or None when it spells none."""
+    try:
+        node = ast.parse(link, mode="eval").body
+    except SyntaxError:
+        return None
+    return node if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+
+
+def _switches(tree: ast.AST, link: ast.Call) -> dict[int, tuple[ast.Call, ast.Call]]:
+    """
+    Every call followed straight away by `link`, by id: `Square(side=1)` in
+    `Square(side=1).opacity(0)`, with the `.opacity(0)` call that follows it.
+
+    Said the same way, not typed the same way — `opacity( 0 )` is the link.
+    """
+    name = link.func.id if isinstance(link.func, ast.Name) else ""
+    said = [ast.dump(one) for one in (*link.args, *link.keywords)]
+    found: dict[int, tuple[ast.Call, ast.Call]] = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        if node.func.attr != name or not isinstance(node.func.value, ast.Call):
+            continue
+        if [ast.dump(one) for one in (*node.args, *node.keywords)] == said:
+            found[id(node.func.value)] = (node.func.value, node)
+    return found
+
+
+def linkToggleSpan(source: str, line: int, call: str, link: str) -> tuple[int, int, str] | None:
+    """
+    The span that puts `link` straight after the call that made an element, or
+    takes it back off — what the eye and the speaker of a track head write.
+
+        logo = Image("logo.png").position(x=2)               # the eye open
+        logo = Image("logo.png").opacity(0).position(x=2)    # one click: shut
+        music = Sound("theme.wav").mute()                    # the speaker off
+
+    Straight after the call, and nowhere else, for two reasons. It is where the
+    link holds from the element's first frame. And it is the one place both
+    directions can find: the link is taken off only from there, so a second
+    click gives back the line exactly as it was. An `.opacity(0)` the person
+    wrote further down the chain is theirs, not a closed eye.
+
+    It is a claim like any other, so what the scene says later still holds: a
+    `fadeIn()` brings a shut element back when it runs, as it would if the
+    person had typed the link themselves.
+
+    `call` is the class the element was made with; the first such call on the
+    line is the one meant. `None` when there is none, or the source does not
+    parse.
+    """
+    want = _link(link)
+    if want is None:
+        return None
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+
+    made = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _callName(node) == call
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
+    ]
+    if not made:
+        return None
+    first = min(made, key=lambda node: (node.lineno, node.col_offset))
+    end = _span(source, first)[1]
+
+    on = _switches(tree, want).get(id(first))
+    if on is not None:
+        return end, _span(source, on[1])[1], ""
+    return end, end, "." + link
+
+
+def linkedLines(source: str, link: str) -> list[str]:
+    """
+    Where `link` stands straight after a call, as `"line:Call"` — every line
+    the call covers, so a call written over three lines is found from any of
+    them. One parse for the whole scene: the timeline asks it for every track
+    head at once, not once per head.
+
+        linkedLines('a = Square().opacity(0)\\n', "opacity(0)") == ["1:Square"]
+    """
+    want = _link(link)
+    if want is None:
+        return []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+
+    found: list[str] = []
+    for made, _ in _switches(tree, want).values():
+        # A class is called by its name; `.fadeIn().opacity(0)` is a link after
+        # a link, which no element was made by.
+        if not isinstance(made.func, ast.Name):
+            continue
+        for row in range(made.lineno, (made.end_lineno or made.lineno) + 1):
+            found.append(f"{row}:{_callName(made)}")
+    return sorted(set(found), key=lambda key: (int(key.split(":")[0]), key))
+
+
 def _names(tree: ast.AST) -> set[str]:
     """Every name the file binds or reads, so a new one can avoid them all."""
     taken: set[str] = set()

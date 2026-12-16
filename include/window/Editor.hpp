@@ -373,6 +373,17 @@ namespace VC
             const QString& source, int line, const QString& call, int occurrence = 0
         );
 
+        // linkToggleSpan() — the span that puts `link` straight after the call
+        // that made an element, or takes it back off: the eye of a track head
+        // writes `.opacity(0)`, its speaker `.mute()`. Twice is the line as it was.
+        Q_INVOKABLE QVariantMap linkToggleSpan(
+            const QString& source, int line, const QString& call, const QString& link
+        );
+
+        // linkedLines() — where `link` already stands straight after a call, as
+        // "line:Call", for every track head at once: one parse, not one per head.
+        Q_INVOKABLE QStringList linkedLines(const QString& source, const QString& link);
+
         // duplicateSpan() — the statement on `line` written again right under
         // it, its name given a number: what ⌘D on a clip writes. An empty
         // range and the copy, or a sentence when the line is not one statement

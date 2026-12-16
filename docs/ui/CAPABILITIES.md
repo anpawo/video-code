@@ -75,7 +75,13 @@ by gesture. `★` marks what has been named as important.
   of the scene quietened — and Space plays the range and stops at its end
 - ○ Grouping several clips so they move as one
 - ○ Nesting: fold a selection into a compound clip, open it, unfold it
-- ○ Track locking, muting, soloing, hiding
+- ◐ **Hiding and muting a track**: the eye in a track head writes `.opacity(0)`
+  straight after the call that made the element, the speaker of a sound or a
+  video writes `.mute()`, and a second click takes the same link back off — the
+  line exactly as it was (`linkToggleSpan` in `videocode/edit.py`). Both read
+  back what the code says, once for every head (`linkedLines`). A claim like any
+  other: a `fadeIn()` written for the element still brings it back. Not yet:
+  locking, soloing
 - ○ Vertical zoom: taller lanes for waveform work
 - ○ Multicam: sync several angles, cut between them live
 - ○ Speed: change a clip's rate, with a ramp and a curve — `speedRamps` is in the library, no gesture yet

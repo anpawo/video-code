@@ -147,6 +147,11 @@ namespace VC::Audio
             if (runs.empty() || runs.back().second != level)
                 runs.emplace_back(frame, level);
         }
+        // One level from the first frame is still a claim when it is not the
+        // constructor's: `Sound("a.wav").mute()` holds zero all the way, and
+        // reading that as "nothing claimed" played it at full level.
+        if (runs.size() == 1 && runs[0].second != fallback)
+            return std::format("{:.6g}", runs[0].second);
         if (runs.size() <= 1)
             return "";
 
@@ -217,7 +222,16 @@ namespace VC::Audio
                 ++tracks;
             } else if (auto* v = dynamic_cast<Video*>(i.get()); v && hasAudioStream(v->filepath())) {
                 file(v->filepath());
-                graph.filter += videoAudioChain(*v, tracks + firstInput, tracks);
+                std::string chain = videoAudioChain(*v, tracks + firstInput, tracks);
+                // A clip's sound answers the same claims a Sound's does —
+                // `clip.mute()` — read after its delay, in the scene's clock. A
+                // clip has no volume of its own, so the fallback is full level.
+                const std::string claimed = volumeExpression(*i, 1.0, frames);
+                if (!claimed.empty()) {
+                    const std::string out = std::format("[a{}];", tracks);
+                    chain.replace(chain.size() - out.size(), out.size(), std::format("[va{0}];[va{0}]volume=volume='{1}':eval=frame{2}", tracks, claimed, out));
+                }
+                graph.filter += chain;
                 ++tracks;
             }
         }

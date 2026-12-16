@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from videocode.constants import FRAMERATE
 from videocode.context import Context
 from videocode.input.input import Input
+from videocode.shader.vertexShader.args import args
 from videocode.utils.decorators import inputCreation
 from videocode.ty import *
 
@@ -416,6 +417,18 @@ class Sound(Input):
         self.over(start=max(0.0, gap - fade), duration=fade).volume = to
         self.over(start=gap + under.length() + hold, duration=fade).volume = before
         return self
+
+    def mute(self) -> Self:
+        """
+        Silence this sound from where it is written, the constructor's
+        `volume=` kept as it was — what the speaker of its track head writes:
+
+            music = Sound("theme.wav").mute()
+
+        A claim of zero like `over().volume = 0` with no ramp, so a later claim
+        on the volume brings the sound back from that moment.
+        """
+        return self.apply(args("volume", 0))
 
     def beats(
         self,
