@@ -14,6 +14,7 @@ Run directly: `python3 test/timeline_pick_test.py`
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -118,6 +119,19 @@ try:
         x, y = middle(name)
         gesture(f"Drag:{x},{y},{x + by * probe('timeline.pxPerSecond')},{y}{flags}")
 
+    # A drag without ⇧ snaps to nothing: the wait is the distance the hand
+    # went, to the hundredth. Where the clip starts decides whether 0.5 s of
+    # hand writes 0.5 or 0.51, so the checks read it off the line.
+    def waitOn(line: str) -> str:
+        found = re.search(r"\.wait\(([0-9.]+)\)", line)
+        return found.group(1) if found else ""
+
+    def movedBoth(code: list) -> bool:
+        """Both picked lines carry the same wait, the half second dragged."""
+        w = waitOn(code[0])
+        return (w != "" and abs(float(w) - 0.5) <= 0.01
+                and code == [f"square.wait({w}).fadeIn()", f"circle.wait({w}).fadeIn()"])
+
     def undoAll() -> None:
         while lines() != original:
             probe("source.undo()")
@@ -148,10 +162,10 @@ try:
     section("dragging one picked clip moves them all, as one edit")
     click("square")
     click("circle", ",shift")
-    drag("square", 0.5, ",hold,cmd,shift")
+    drag("square", 0.5, ",hold,cmd")
     seen = json.loads(probe(LIT))
     check(f"held, the code pane lights the line of each picked clip ({seen})",
-          [row[:2] for row in seen] == [[7, "square.wait(0.5).fadeIn()"], [9, "circle.wait(0.5).fadeIn()"]])
+          [row[0] for row in seen] == [7, 9] and movedBoth([row[1] for row in seen]))
     held = probe("timeline.heldGroup.length")
     check(f"and the other picked clip follows the hand ({held})", held == 1)
     tell("key", "spec=Escape")
@@ -160,15 +174,14 @@ try:
 
     click("square")
     click("circle", ",shift")
-    drag("square", 0.5, ",cmd,shift")
+    drag("square", 0.5, ",cmd")
     now = rows()
-    check(f"each picked clip gets its own wait ({lines()[7]} / {lines()[9]})",
-          lines()[7] == "square.wait(0.5).fadeIn()" and lines()[9] == "circle.wait(0.5).fadeIn()")
+    check(f"each picked clip gets its own wait ({lines()[7]} / {lines()[9]})", movedBoth([lines()[7], lines()[9]]))
     check("and both start 15 frames later",
           all(15 <= now[n]["first"] - before[n]["first"] <= 16 for n in ("square", "circle")))
     check("a clip that was not picked stays where it was",
           lines()[11] == original[11] and now["dot"]["first"] == before["dot"]["first"])
-    check(f"it says what moved ({probe(SAID)})", probe(SAID).startswith("2 clips now start 0.5s later"))
+    check(f"it says what moved ({probe(SAID)})", probe(SAID).startswith(f"2 clips now start {waitOn(lines()[7])}s later"))
     check("the picks stay picked for the next drag", picked() == ["square", "circle"])
     probe("source.undo()")
     check("one ⌘Z takes the whole move back", lines() == original)
@@ -176,19 +189,19 @@ try:
 
     # Without ⌘ the gap after them gives the time back: what comes after it
     # does not move.
-    drag("square", 0.5, ",shift")
+    drag("square", 0.5, "")
     now = rows()
     gap = float(lines()[13].split("(")[1].split(")")[0])
-    check(f"alone, both move and the wait after them is shorter ({lines()[13]})",
-          lines()[7] == "square.wait(0.5).fadeIn()" and lines()[9] == "circle.wait(0.5).fadeIn()" and gap < 2)
+    check(f"alone, both move and the wait after them is shorter ({lines()[7]} / {lines()[13]})",
+          movedBoth([lines()[7], lines()[9]]) and gap < 2)
     check("and the clip after that wait starts where it started", now["ring"]["first"] == before["ring"]["first"])
     probe("source.undo()")
     check("one ⌘Z for all three lines", lines() == original)
     probe("app.executeScene()")
 
-    drag("dot", 0.5, ",cmd,shift")
-    check("a clip that is not picked moves alone",
-          lines()[11] == "dot.wait(0.5).fadeIn()" and lines()[7] == original[7] and lines()[9] == original[9])
+    drag("dot", 0.5, ",cmd")
+    check(f"a clip that is not picked moves alone ({lines()[11]})",
+          abs(float(waitOn(lines()[11]) or 0) - 0.5) <= 0.01 and lines()[7] == original[7] and lines()[9] == original[9])
     undoAll()
 
     section("⌫ takes the picked clips out")
