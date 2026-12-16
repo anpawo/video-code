@@ -508,6 +508,213 @@ def removeCallSpan(
     return receiverEnd, end, ""
 
 
+def _link(link: str) -> ast.Call | None:
+    """`opacity(0)` as the call it spells, or None when it spells none."""
+    try:
+        node = ast.parse(link, mode="eval").body
+    except SyntaxError:
+        return None
+    return node if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+
+
+def _switches(tree: ast.AST, link: ast.Call) -> dict[int, tuple[ast.Call, ast.Call]]:
+    """
+    Every call followed straight away by `link`, by id: `Square(side=1)` in
+    `Square(side=1).opacity(0)`, with the `.opacity(0)` call that follows it.
+
+    Said the same way, not typed the same way — `opacity( 0 )` is the link.
+    """
+    name = link.func.id if isinstance(link.func, ast.Name) else ""
+    said = [ast.dump(one) for one in (*link.args, *link.keywords)]
+    found: dict[int, tuple[ast.Call, ast.Call]] = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        if node.func.attr != name or not isinstance(node.func.value, ast.Call):
+            continue
+        if [ast.dump(one) for one in (*node.args, *node.keywords)] == said:
+            found[id(node.func.value)] = (node.func.value, node)
+    return found
+
+
+def linkToggleSpan(source: str, line: int, call: str, link: str) -> tuple[int, int, str] | None:
+    """
+    The span that puts `link` straight after the call that made an element, or
+    takes it back off — what the eye and the speaker of a track head write.
+
+        logo = Image("logo.png").position(x=2)               # the eye open
+        logo = Image("logo.png").opacity(0).position(x=2)    # one click: shut
+        music = Sound("theme.wav").mute()                    # the speaker off
+
+    Straight after the call, and nowhere else, for two reasons. It is where the
+    link holds from the element's first frame. And it is the one place both
+    directions can find: the link is taken off only from there, so a second
+    click gives back the line exactly as it was. An `.opacity(0)` the person
+    wrote further down the chain is theirs, not a closed eye.
+
+    It is a claim like any other, so what the scene says later still holds: a
+    `fadeIn()` brings a shut element back when it runs, as it would if the
+    person had typed the link themselves.
+
+    `call` is the class the element was made with; the first such call on the
+    line is the one meant. `None` when there is none, or the source does not
+    parse.
+    """
+    want = _link(link)
+    if want is None:
+        return None
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+
+    made = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _callName(node) == call
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
+    ]
+    if not made:
+        return None
+    first = min(made, key=lambda node: (node.lineno, node.col_offset))
+    end = _span(source, first)[1]
+
+    on = _switches(tree, want).get(id(first))
+    if on is not None:
+        return end, _span(source, on[1])[1], ""
+    return end, end, "." + link
+
+
+def linkedLines(source: str, link: str) -> list[str]:
+    """
+    Where `link` stands straight after a call, as `"line:Call"` — every line
+    the call covers, so a call written over three lines is found from any of
+    them. One parse for the whole scene: the timeline asks it for every track
+    head at once, not once per head.
+
+        linkedLines('a = Square().opacity(0)\\n', "opacity(0)") == ["1:Square"]
+    """
+    want = _link(link)
+    if want is None:
+        return []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+
+    found: list[str] = []
+    for made, _ in _switches(tree, want).values():
+        # A class is called by its name; `.fadeIn().opacity(0)` is a link after
+        # a link, which no element was made by.
+        if not isinstance(made.func, ast.Name):
+            continue
+        for row in range(made.lineno, (made.end_lineno or made.lineno) + 1):
+            found.append(f"{row}:{_callName(made)}")
+    return sorted(set(found), key=lambda key: (int(key.split(":")[0]), key))
+
+
+def _names(tree: ast.AST) -> set[str]:
+    """Every name the file binds or reads, so a new one can avoid them all."""
+    taken: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            taken.add(node.id)
+        elif isinstance(node, ast.arg):
+            taken.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            taken.add(node.name)
+        elif isinstance(node, ast.alias):
+            taken.add((node.asname or node.name).split(".")[0])
+    return taken
+
+
+def duplicateSpan(source: str, line: int) -> tuple[int, int, str] | str | None:
+    """
+    The statement that made an element, written a second time right under it.
+
+    What ⌘D on a clip writes. The copy is the original's lines verbatim —
+    indentation, chain and trailing comment included — so it makes the same
+    thing at the same moment, under a name of its own, and the timeline gives
+    it a lane of its own:
+
+        title = Text("Hello").fadeIn()
+        title2 = Text("Hello").fadeIn()
+
+    The name is the original's with a number after it, the first one nothing in
+    the file already uses; a number already there is counted on from rather
+    than doubled, so `title2` gives `title3`, not `title22`. A statement that
+    names nothing — `Circle().fadeIn()` — is copied as it is.
+
+    Answered as an insertion: an empty range at the start of the line under the
+    statement, and the text that goes there.
+
+    A sentence when the statement is not one a copy can be made of without
+    guessing: it shares its line with another (`a = X(); b = Y()`), it gives
+    the value to several names or to something that is not a plain name, or it
+    is a block (`for`, `if`, `def`), whose header is not an element. `None`
+    when no statement is on that line at all.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+
+    # The innermost statement covering the line: inside a loop, the line that
+    # makes the element and not the loop around it. The walk goes level by
+    # level, so the last one it reaches is the innermost — and, of two sharing
+    # the line, the second, which is refused below like the first would be.
+    statement: ast.stmt | None = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.stmt) and node.lineno <= line <= (node.end_lineno or node.lineno):
+            statement = node
+    if statement is None:
+        return None
+
+    if not isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Expr)):
+        return f"line {line} is a block, not the line that makes an element — copy it in the code"
+
+    target: ast.expr | None = None
+    if isinstance(statement, ast.Assign):
+        if len(statement.targets) != 1 or not isinstance(statement.targets[0], ast.Name):
+            return f"line {line} does not give its value to one plain name — copy it in the code"
+        target = statement.targets[0]
+    elif isinstance(statement, ast.AnnAssign):
+        if not isinstance(statement.target, ast.Name) or statement.value is None:
+            return f"line {line} makes nothing to copy"
+        target = statement.target
+
+    offsets = _offsets(source)
+    first = statement.lineno
+    last = statement.end_lineno or statement.lineno
+    lineStart = offsets[first]
+    # `_offsets` has an entry past the last line, so the line under the
+    # statement always has a start — the end of the file when there is none.
+    lineEnd = offsets[last + 1]
+    start, end = _span(source, statement)
+
+    # Alone on its lines, or the copy would carry a statement that is not this
+    # element's — or cut one in half.
+    after = source[end:lineEnd].strip()
+    if source[lineStart:start].strip() != "" or (after != "" and not after.startswith("#")):
+        return f"line {line} holds more than one statement — copy it in the code"
+
+    copied = source[lineStart:lineEnd]
+    if target is not None:
+        assert isinstance(target, ast.Name)
+        stem = target.id.rstrip("0123456789") or target.id
+        taken = _names(tree)
+        n = int(target.id[len(stem) :]) + 1 if target.id != stem else 2
+        while f"{stem}{n}" in taken:
+            n += 1
+        nameStart, nameEnd = _span(source, target)
+        copied = copied[: nameStart - lineStart] + f"{stem}{n}" + copied[nameEnd - lineStart :]
+
+    # The last line of a file need not end with a newline; the copy must not
+    # be glued onto it.
+    if not copied.endswith("\n"):
+        return lineEnd, lineEnd, "\n" + copied
+    return lineEnd, lineEnd, copied
+
+
 def waitLinkSpan(
     source: str,
     line: int,
@@ -587,6 +794,84 @@ def waitLinkSpan(
 
     at = _span(source, held)[1]
     return at, at, f".wait({round(seconds, 2):g})"
+
+
+def _root(node: ast.expr) -> ast.expr:
+    """What a chain is called on: `square` in `square.wait(1).fadeIn()`, `Square()` in `Square().fadeIn()`."""
+    while isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        node = node.func.value
+    return node
+
+
+def removeElementsSpan(source: str, made: Sequence[tuple[int, str]]) -> tuple[int, int, str] | str | None:
+    """
+    The span that takes elements out of a scene: the statement that makes each
+    one, and every statement about it.
+
+    Removing a clip on the timeline is removing its code. An element is made
+    by a statement of the scene's top level — `title = Text("Hi").fadeIn()`,
+    or `Square().fadeIn()` with no name — and a named one is then told things
+    by statements that start from its name: `title.wait(1).fadeOut()`. Those go
+    with it, each as whole lines, a comment at the end of one included.
+
+    `made` is `(line, name)` per element: the line that made it, and what the
+    editor calls it. Several at once, because a line about two of them —
+    `b.nextTo(a)` — may go only when both do.
+
+    A sentence when it may not: the element is made inside something else (a
+    loop, a function, another call), a line that goes holds a statement that
+    stays, or a line that stays still reads one of the names — the scene would
+    no longer run. `None` for source that does not parse, or nothing asked.
+
+    One span, from the first line that goes to the end of the last, and the
+    text that stays between them: one edit, so one ⌘Z puts every clip back.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+
+    doomed: list[ast.stmt] = []
+    names: set[str] = set()
+    for line, name in made:
+        maker = next((s for s in tree.body if s.lineno <= line <= (s.end_lineno or s.lineno)), None)
+        if isinstance(maker, ast.Assign) and [ast.unparse(target) for target in maker.targets] == [name]:
+            names.add(name)
+        elif not (isinstance(maker, ast.Expr) and isinstance(_root(maker.value), ast.Call)):
+            return f"line {line} does not make {name} on its own — take it out by hand"
+        if maker not in doomed:
+            doomed.append(maker)
+
+    # A named element is told things on lines that start from its name.
+    for statement in tree.body:
+        root = _root(statement.value) if isinstance(statement, ast.Expr) else None
+        if isinstance(root, ast.Name) and root.id in names:
+            doomed.append(statement)
+
+    # Anything else that reads one of those names stops the scene once it is gone.
+    inside = {id(node) for statement in doomed for node in ast.walk(statement)}
+    left = sorted(
+        (node.lineno, node.id) for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id in names and id(node) not in inside
+    )
+    if left:
+        return f"line {left[0][0]} still uses {left[0][1]} — nothing removed"
+
+    offsets = _offsets(source)
+    spans: list[tuple[int, int]] = []
+    for statement in doomed:
+        start, end = _span(source, statement)
+        first = offsets[statement.lineno]
+        last = offsets[(statement.end_lineno or statement.lineno) + 1]
+        rest = source[end:last].strip()
+        if source[first:start].strip() or (rest and not rest.startswith("#")):
+            return f"line {statement.lineno} holds another statement too — take it out by hand"
+        spans.append((first, last))
+
+    if not spans:
+        return None
+    spans.sort()
+    kept = "".join(source[spans[i][1] : spans[i + 1][0]] for i in range(len(spans) - 1))
+    return spans[0][0], spans[-1][1], kept
 
 
 def callLine(source: str, name: str, occurrence: int = 0) -> int:

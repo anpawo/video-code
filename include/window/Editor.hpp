@@ -365,6 +365,14 @@ namespace VC
             const QString& source, int line, const QStringList& calls, double seconds
         );
 
+        // removeElementsSpan() — the span that takes picked clips OUT of the
+        // scene: for each (lines[i], names[i]), the line that makes it and every
+        // line that starts from its name, as one range so it is one undo step.
+        // `message` says why not when a line that stays still reads a name.
+        Q_INVOKABLE QVariantMap removeElementsSpan(
+            const QString& source, const QVariantList& lines, const QStringList& names
+        );
+
         // removeCallSpan() — the span that takes a call OUT, as a range to
         // replace with nothing. A link in a chain loses just its link; a call
         // that is a statement on its own loses the whole line, because
@@ -372,6 +380,23 @@ namespace VC
         Q_INVOKABLE QVariantMap removeCallSpan(
             const QString& source, int line, const QString& call, int occurrence = 0
         );
+
+        // linkToggleSpan() — the span that puts `link` straight after the call
+        // that made an element, or takes it back off: the eye of a track head
+        // writes `.opacity(0)`, its speaker `.mute()`. Twice is the line as it was.
+        Q_INVOKABLE QVariantMap linkToggleSpan(
+            const QString& source, int line, const QString& call, const QString& link
+        );
+
+        // linkedLines() — where `link` already stands straight after a call, as
+        // "line:Call", for every track head at once: one parse, not one per head.
+        Q_INVOKABLE QStringList linkedLines(const QString& source, const QString& link);
+
+        // duplicateSpan() — the statement on `line` written again right under
+        // it, its name given a number: what ⌘D on a clip writes. An empty
+        // range and the copy, or a sentence when the line is not one statement
+        // that can be copied without guessing.
+        Q_INVOKABLE QVariantMap duplicateSpan(const QString& source, int line);
 
         // readArgument() — what a value is currently written as, verbatim, or an
         // empty string when the argument is not in the call. The TEXT, because
@@ -621,7 +646,7 @@ namespace VC
         // accessibility permission and no human: if a synthesized click reaches
         // the handler but a real one does not, the fault is in the window's
         // relationship with macOS, not in the QML.
-        void clickAt(const QPointF& pos);
+        void clickAt(const QPointF& pos, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
 
         // dragProbe() — deliver a synthetic press, a few moves and a release.
         //

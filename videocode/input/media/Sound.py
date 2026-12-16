@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import subprocess
 import tempfile
 from typing import TYPE_CHECKING
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING
 from videocode.constants import FRAMERATE
 from videocode.context import Context
 from videocode.input.input import Input
+from videocode.shader.vertexShader.args import args
 from videocode.utils.decorators import inputCreation
 from videocode.ty import *
 
@@ -16,7 +18,39 @@ if TYPE_CHECKING:
     import numpy as np
 
 
-__all__ = ["Sound"]
+__all__ = ["Sound", "beats"]
+
+
+def _onsetStrength(samples: "np.ndarray", windowSize: int, hopSize: int) -> "np.ndarray":
+    """
+    Spectral flux, one value per `hopSize` samples: how much the magnitude
+    spectrum rose from one Hann-windowed frame to the next, summed across bins
+    with the falls ignored. It spikes on a drum hit, a click, a sharp attack,
+    and both `_spectralFluxOnsets()` and `beats()` read their timing off it.
+
+    Frame `i` is the window starting at sample `i * hopSize`; `flux[0]` has no
+    predecessor and stays 0. A signal shorter than one window has no frame.
+    """
+    import numpy as np
+
+    if len(samples) < windowSize:
+        return np.zeros(0)
+
+    window = np.hanning(windowSize)
+    nFrames = 1 + (len(samples) - windowSize) // hopSize
+
+    # One magnitude spectrum per frame.
+    magnitudes = np.empty((nFrames, windowSize // 2 + 1), dtype=np.float64)
+    for i in range(nFrames):
+        start = i * hopSize
+        frame = samples[start:start + windowSize] * window
+        magnitudes[i] = np.abs(np.fft.rfft(frame))
+
+    # Spectral flux: half-wave-rectified frame-to-frame magnitude increase,
+    # summed across bins.
+    flux = np.zeros(nFrames, dtype=np.float64)
+    flux[1:] = np.sum(np.maximum(0.0, magnitudes[1:] - magnitudes[:-1]), axis=1)
+    return flux
 
 
 def _spectralFluxOnsets(
@@ -45,26 +79,10 @@ def _spectralFluxOnsets(
     """
     import numpy as np
 
-    if len(samples) < windowSize:
-        return []
-
-    window = np.hanning(windowSize)
-    nFrames = 1 + (len(samples) - windowSize) // hopSize
+    flux = _onsetStrength(samples, windowSize, hopSize)
+    nFrames = len(flux)
     if nFrames < 2:
         return []
-
-    # One magnitude spectrum per frame.
-    magnitudes = np.empty((nFrames, windowSize // 2 + 1), dtype=np.float64)
-    for i in range(nFrames):
-        start = i * hopSize
-        frame = samples[start:start + windowSize] * window
-        magnitudes[i] = np.abs(np.fft.rfft(frame))
-
-    # Spectral flux: half-wave-rectified frame-to-frame magnitude increase,
-    # summed across bins. `flux[0]` has no predecessor, so it's left at 0.
-    flux = np.zeros(nFrames, dtype=np.float64)
-    diff = magnitudes[1:] - magnitudes[:-1]
-    flux[1:] = np.sum(np.maximum(0.0, diff), axis=1)
 
     # Local adaptive threshold: a centered moving average of the flux signal
     # over a `2 * smoothing + 1`-frame window, scaled by `sensitivity` — a
@@ -93,6 +111,172 @@ def _spectralFluxOnsets(
         lastAcceptedFrame = i
 
     return onsets
+
+
+# Where `beats()` looks for a tempo, and the one it leans to when a track
+# allows two: a 60-BPM grid fits a 120-BPM song just as well, every other hit.
+_SLOWEST_BPM = 40
+_FASTEST_BPM = 240  # untested: the prior keeps a tempo this fast from winning anyway
+_LIKELIEST_BPM = 120
+
+# `beats()` reads the music at this rate, one envelope value per `_BEAT_HOP`
+# samples out of a `_BEAT_WINDOW`-sample window: 23 ms a value, finer than a
+# frame of film, and the grid fit below lands between values anyway. The beats
+# come out in seconds, so a sample more or less in either changes nothing.
+_BEAT_RATE = 22050  # untested: any rate well above a hit's band gives the same seconds
+_BEAT_WINDOW = 1024  # untested: a window a sample longer finds the same hits
+_BEAT_HOP = 512
+
+
+def _tempoPrior(bpm: "np.ndarray | float") -> "np.ndarray | float":
+    """How much a tempo is believed before the music is heard: 1 at 120 BPM, 0.61 an octave either side."""
+    import numpy as np
+
+    return np.exp(-0.5 * np.log2(np.divide(bpm, _LIKELIEST_BPM)) ** 2)
+
+
+def _beatPeriod(envelope: "np.ndarray", framesPerSecond: float, bpm: maybe[number] = None) -> float:
+    """
+    Envelope frames per beat. `bpm` when the author knows it; otherwise the lag
+    at which the onset envelope best matches itself, between 40 and 240 BPM,
+    weighted by `_tempoPrior()` so a doubled or halved tempo loses to the one
+    a listener would tap.
+    """
+    import numpy as np
+
+    perMinute = framesPerSecond * 60
+    if bpm is not None:
+        return perMinute / bpm
+
+    # Smoothed first: a beat 21.5 frames long puts its hits 21 and 22 frames
+    # apart in turn, and a spiky envelope then matches itself best two beats
+    # later, where the halves add up to a whole frame.
+    centred = np.convolve(envelope - envelope.mean(), np.hanning(5), "same")  # untested: smoothing width, 4 or 6 frames read the same tempo
+
+    # The lags of the range, plus one past each end: those two are read only
+    # as the neighbours of a peak that sits on the edge.
+    fastest = int(perMinute / _FASTEST_BPM) - 1  # untested: the prior keeps a tempo this fast from winning anyway
+    lags = np.arange(fastest, int(perMinute / _SLOWEST_BPM) + 2)
+    scores = np.array([centred[lag:] @ centred[: len(centred[lag:])] for lag in lags]) * _tempoPrior(perMinute / lags)
+    if not scores.any():
+        return perMinute / _LIKELIEST_BPM
+    best = 1 + int(np.argmax(scores[1:-1]))
+    # Between whole frames: the parabola through the peak and its two
+    # neighbours puts the lag where the match is best, not where it is sampled
+    # — never more than half a frame away, which on the edge of the range is
+    # where a slower tempo is held instead of read off a parabola that
+    # climbs out of it.
+    before, peak, after = scores[best - 1 : best + 2]
+    shift = (before - after) / (2 * (before - 2 * peak + after))
+    return float(lags[best] + math.copysign(min(abs(shift), 0.5), shift))
+
+
+def _beatFrames(envelope: "np.ndarray", period: float) -> "np.ndarray":
+    """
+    Where the beats fall, in (fractional) envelope frames, over the stretch
+    where the music is actually playing: from the first frame louder than the
+    track's average to the last, a quarter beat of slack either side.
+
+    1. Phase: of the offsets one period allows where the music starts, the one
+       whose first eight beats land on the most onset strength.
+    2. One steady grid: each beat moves to the strongest frame within a
+       quarter beat of it, and a straight line is fitted through those,
+       weighted by their strength. The fit starts on eight beats and doubles:
+       a grid read off a short stretch is close enough to snap the next,
+       longer one, so the period never drifts a quarter beat away from the
+       music before a fit has corrected it.
+    3. Followed: each beat of that grid moves by how far the music sits from
+       it over two bars around it (four beats either side, the louder beats
+       counting more), so a track that was never quite on a click stays on
+       its hits without the jitter of jumping from hit to hit. A stretch with
+       nothing louder than average keeps the grid: a beat keeps beating
+       through a quiet bar, which is what makes it a beat and not a list of
+       hits.
+    """
+    import numpy as np
+
+    n = len(envelope)
+    average = envelope.mean()
+    loud = np.flatnonzero(envelope > average)
+    if not len(loud):
+        return np.zeros(0)
+    reach = period / 4  # untested: a quarter beat; a fifth finds the same hits on every track tried
+    start = max(0.0, loud[0] - reach)  # untested: only keeps the phase search inside the envelope, which covers a whole period from either
+
+    def snap(grid: "np.ndarray") -> tuple["np.ndarray", "np.ndarray"]:
+        """Each beat's strongest frame within reach, and how much it counts: nothing when it is not loud."""
+        snapped = np.array([
+            lo + int(np.argmax(envelope[lo:hi]))
+            for lo, hi in ((max(0, round(b - reach)), min(n, round(b + reach) + 1)) for b in grid)  # untested: a frame more reach finds the same hit
+        ], dtype=int)
+        strength = envelope[snapped]
+        return snapped, np.where(strength > average, strength, 0.0)
+
+    def fit(beats: "np.ndarray", snapped: "np.ndarray", weight: "np.ndarray") -> maybe[tuple[float, float]]:
+        """Slope and intercept of the line through the snapped beats, or None with fewer than two that count."""
+        if np.count_nonzero(weight) < 2:
+            return None
+        slope, intercept = np.polyfit(beats, snapped, 1, w=np.sqrt(weight))
+        return float(slope), float(intercept)
+
+    def first(count: int, origin: float, step: float) -> "np.ndarray":
+        grid = origin + step * np.arange(min(count, n))
+        return grid[np.round(grid) < n]
+
+    # Read where the grid lands, not snapped: a quarter beat of reach finds a
+    # hit from almost any phase once the off-beats are played too.
+    count = 8  # untested: how many beats the first fit reads; nine read the same grid
+    phase = max(range(int(np.ceil(period))), key=lambda p: float(envelope[np.round(first(count, start + p, period)).astype(int)].sum()))
+
+    line = (period, start + phase)
+    while True:
+        grid = first(count, line[1], line[0])
+        line = fit(np.arange(len(grid)), *snap(grid)) or line
+        if len(grid) < count:
+            break
+        count *= 2  # untested: tripling converges on the same line, doubling is the cautious step
+
+    slope, intercept = line
+    beats = np.arange(np.ceil((start - intercept) / slope), np.floor((loud[-1] + reach - intercept) / slope) + 1)
+    grid = intercept + slope * beats
+    snapped, weight = snap(grid)
+    # How far the music sits from the grid, averaged over two bars around each
+    # beat by how loud each beat is there. An average, not a second fit: a
+    # line through four beats on one side of a quiet bar would swing out over
+    # it, an average only carries the nearest offset in.
+    def twoBars(values: "np.ndarray") -> "np.ndarray":
+        return np.convolve(values, np.ones(9))[4 : 4 + len(values)]  # untested: two bars; ten beats follow the same
+
+    heard = twoBars(weight)
+    return grid + np.divide(twoBars((snapped - grid) * weight), heard, out=np.zeros(len(grid)), where=heard.astype(bool))
+
+
+def _beatTimes(samples: "np.ndarray", sampleRate: int, bpm: maybe[number] = None) -> list[sec]:
+    """
+    The beats of a mono signal, in seconds from its first sample.
+
+    A window of silence goes in front first: a hit on the very first sample
+    is already inside the first window, so nothing RISES there and the flux
+    would never see the downbeat a track so often opens on. A frame is then
+    timed at the middle of its window, which is where the attack it rose on
+    sits, give or take a hop.
+    """
+    import numpy as np
+
+    envelope = _onsetStrength(np.concatenate([np.zeros(_BEAT_WINDOW), samples]), _BEAT_WINDOW, _BEAT_HOP)
+    period = _beatPeriod(envelope, sampleRate / _BEAT_HOP, bpm)
+    return [max(0.0, float(f * _BEAT_HOP - _BEAT_WINDOW / 2) / sampleRate) for f in _beatFrames(envelope, period)]
+
+
+def _decodeMono(path: str, sampleRate: int) -> "np.ndarray":
+    """The file's audio as one mono float32 channel at `sampleRate`, decoded by `ffmpeg`."""
+    import numpy as np
+
+    result = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", str(sampleRate), "-"],
+        capture_output=True, check=True,
+    )
+    return np.frombuffer(result.stdout, dtype=np.float32)
 
 
 def _secondsToSrtTimestamp(t: sec) -> str:
@@ -234,6 +418,18 @@ class Sound(Input):
         self.over(start=gap + under.length() + hold, duration=fade).volume = before
         return self
 
+    def mute(self) -> Self:
+        """
+        Silence this sound from where it is written, the constructor's
+        `volume=` kept as it was — what the speaker of its track head writes:
+
+            music = Sound("theme.wav").mute()
+
+        A claim of zero like `over().volume = 0` with no ramp, so a later claim
+        on the volume brings the sound back from that moment.
+        """
+        return self.apply(args("volume", 0))
+
     def beats(
         self,
         sensitivity: number = 1.5,
@@ -301,14 +497,7 @@ class Sound(Input):
             ) from e
 
         analysisRate = 22050
-        result = subprocess.run(
-            ["ffmpeg", "-v", "error", "-i", self.filepath,
-             "-f", "f32le", "-ac", "1", "-ar", str(analysisRate), "-"],
-            capture_output=True, check=True,
-        )
-        samples = np.frombuffer(result.stdout, dtype=np.float32)
-
-        return _spectralFluxOnsets(samples, analysisRate, sensitivity, minInterval)
+        return _spectralFluxOnsets(_decodeMono(self.filepath, analysisRate), analysisRate, sensitivity, minInterval)
 
     def transcribe(
         self,
@@ -393,3 +582,58 @@ class Sound(Input):
             file.write(srtText)
 
         return outputPath
+
+
+def beats(music: str | Sound, bpm: maybe[number] = None) -> list[sec]:
+    """
+    The beats of a piece of music, as seconds of the film — ready for `at=`:
+
+        music = Sound("music.mp3")
+        for t in beats(music):
+            logo.apply(pulse(duration=0.3), at=t)
+
+    `music` is a `Sound` or the path of an audio file. A `Sound` places the
+    beats where it plays: after its `start`, without the part `trimStart` and
+    `trimEnd` cut off. A path is placed where a `Sound` of it would be at this
+    line, at the script's cursor — so the two lines above say the same thing
+    with `beats("music.mp3")`, and it reads the file without adding it to the
+    mix.
+
+    What it returns is a steady pulse, not a list of hits: the tempo the
+    music repeats at, laid on its strong hits and followed bar by bar, so it
+    keeps beating through a quiet bar and does not jump to every snare in
+    between. Times are rounded to the millisecond. For the hits themselves,
+    every attack and nothing else, see `Sound.beats()`.
+
+    `bpm` — the tempo, when you know it. The guess leans to 120 and stays
+    between 40 and 240; a track that halves or doubles the one you tap
+    (63 for a 126-BPM song) is set right by giving it.
+
+    Offline and deterministic: the file is decoded once with `ffmpeg` and read
+    with `numpy`, the same input gives the same list on every run, and nothing
+    of it reaches the renderer but the times you schedule with it. A track
+    whose tempo changes outright (a live recording, a rubato intro) is
+    followed only as fast as two bars allow; downbeats and bars are not
+    found, take `beats(...)[::4]` for one beat a bar when the first beat is
+    a downbeat.
+
+    Requires `numpy` (see `requirements.txt`) and an `ffmpeg` binary on
+    `PATH`, both only for the scenes that call it.
+    """
+    if bpm is not None and bpm <= 0:
+        raise ValueError(f"beats(bpm={bpm}) — a tempo is a number of beats a minute, and it has to be above 0.")
+    try:
+        import numpy  # noqa: F401
+    except ImportError as e:
+        raise ImportError(  # untested: numpy is installed wherever the suite runs
+            "beats() needs numpy — install it with `pip install numpy` (this is "
+            "intentionally not a hard dependency of videocode: only beats() callers need it)."
+        ) from e
+
+    if isinstance(music, Sound):
+        path, delay, trimStart, trimEnd = music.filepath, music.delay, music.trimStart, music.trimEnd
+    else:
+        path, delay, trimStart, trimEnd = music, Context.waitOffset / FRAMERATE, 0, None
+
+    heard = _beatTimes(_decodeMono(path, _BEAT_RATE), _BEAT_RATE, bpm)
+    return [round(delay + t - trimStart, 3) for t in heard if trimStart <= t and (trimEnd is None or t < trimEnd)]

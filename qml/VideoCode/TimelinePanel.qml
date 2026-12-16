@@ -18,6 +18,10 @@ Item {
     // The scene being shown, and what the user has picked out of it.
     required property var scene
     property int selectedIndex: -1
+    // The clips picked by hand, by element index: a click picks one, ⇧-click
+    // one more. Drawn like the selection; two or more move together and go
+    // together — see Main.removeClips.
+    property var picks: []
 
     // The lane the code pane's caret is standing in, or -1. Lit, not selected:
     // it follows the caret and is gone the moment it moves, so it must not look
@@ -59,6 +63,19 @@ Item {
     }
 
     signal elementPicked(int index)
+    // ⇧-click: one more clip picked, or one picked clip let go.
+    signal elementToggled(int index)
+    // ⌫ with the timeline in focus: the picked clips are to go.
+    signal removeRequested()
+
+    // The eye and the speaker of a track head. Each one writes the scene —
+    // `.opacity(0)`, `.mute()` straight after the call that made the element —
+    // so the panel only asks; Main writes. What they show is read off the
+    // code: "line:Call" for every call already carrying the link.
+    signal hideToggled(var element)
+    signal muteToggled(var element)
+    property var hiddenLines: []
+    property var mutedLines: []
 
     // hh:mm:ss:ff, the way an NLE writes a moment; `full` keeps the hours.
     function timecode(seconds, full) {
@@ -196,8 +213,10 @@ Item {
     signal trimmed(var element, string edge, real seconds, bool push)
 
     // A clip's body was dragged along its lane, by this many seconds. The
-    // element's own clock is what moves — see Main.moveElement.
-    signal shifted(var element, real seconds, bool push)
+    // element's own clock is what moves — see Main.moveElement. `group` is
+    // every picked clip when the one in the hand was one of two or more, and
+    // empty otherwise: they all move by the same seconds, as one edit.
+    signal shifted(var element, real seconds, bool push, var group)
 
     // How far a clip can go later on its own, in seconds: what the gap after
     // it holds. Asked of the shell, which is the one that reads the lines.
@@ -210,6 +229,9 @@ Item {
     property int heldLane: -1
     property real heldIn: 0
     property real heldOut: 0
+    // The other picked clips carried along by the one in the hand, by element
+    // index: they are drawn moved with it.
+    property var heldGroup: []
 
     // What a hand on a clip is about to write, for the code pane that shows
     // it before the release does — see Main.aimCode. `at` is the moment the
@@ -221,6 +243,7 @@ Item {
         root.heldLane = -1;
         root.heldIn = 0;
         root.heldOut = 0;
+        root.heldGroup = [];
         root.dropAt = -1;
         root.aim = null;
     }
@@ -230,6 +253,15 @@ Item {
             root.letGo();
         else
             event.accepted = false;
+    }
+
+    // Here and not a window Shortcut: ⌫ deletes characters in the code pane,
+    // so it may only mean "remove the clips" while the timeline has the focus —
+    // itself, not a field of its own that let an empty ⌫ through.
+    Keys.onPressed: (event) => {
+        event.accepted = root.activeFocus && Keymap.matches(event, "removeClips") && root.heldLane < 0;
+        if (event.accepted)
+            root.removeRequested();
     }
 
     // How far an edge that stood at `from` has been pulled, in seconds.
@@ -662,6 +694,36 @@ Item {
                     font.weight: Font.DemiBold
                 }
 
+                // A template's clip is a call that may return nothing, so a
+                // link written after it could break the scene; a sound has no
+                // picture to hide. The slots stay, so the column lines up.
+                Row {
+                    id: switches
+                    readonly property string key: head.element.line + ":" + head.element.cls
+                    readonly property bool writable: head.element.kind !== "template" && head.element.line > 0
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    spacing: 1
+
+                    TrackSwitch {
+                        mark: "eye"
+                        opacity: switches.writable && head.element.kind !== "sound" ? 1 : 0
+                        enabled: opacity > 0
+                        off: root.hiddenLines.indexOf(switches.key) >= 0
+                        tip: off ? "Show — takes .opacity(0) off line " + head.element.line
+                                 : "Hide — writes .opacity(0) on line " + head.element.line
+                        onToggled: root.hideToggled(head.element)
+                    }
+                    TrackSwitch {
+                        mark: "speaker"
+                        opacity: switches.writable && (head.element.kind === "sound" || head.element.kind === "video") ? 1 : 0
+                        enabled: opacity > 0
+                        off: root.mutedLines.indexOf(switches.key) >= 0
+                        tip: off ? "Unmute — takes .mute() off line " + head.element.line
+                                 : "Mute — writes .mute() on line " + head.element.line
+                        onToggled: root.muteToggled(head.element)
+                    }
+                }
+
                 Rectangle {
                     anchors.bottom: parent.bottom
                     width: parent.width
@@ -808,6 +870,7 @@ Item {
                         readonly property bool lit: root.litIndex === lane.elementIndex
 
                         readonly property bool picked: root.selectedIndex === lane.elementIndex
+                                                       || root.picks.indexOf(lane.elementIndex) >= 0
                         // Which of the three grips has the pointer, by name: the
                         // edges overlap the body, and whether the leave or the
                         // enter arrives first is not ours to choose. Told by a
@@ -1031,7 +1094,8 @@ Item {
                                     return {
                                         element: lane.modelData, edge: edge, held: held, push: grip.push,
                                         at: held ? root.dropAt : lane.modelData.l + (edge === "out" ? lane.modelData.d : 0),
-                                        value: edge === "body" ? root.heldIn : root.dropAt
+                                        value: edge === "body" ? root.heldIn : root.dropAt,
+                                        group: grip.group
                                     };
                                 }
 
@@ -1039,13 +1103,26 @@ Item {
                                 property bool moved: false
                                 property bool push: false
                                 property real room: Infinity
+                                // The picked clips that go with this one, as
+                                // elements — this one included — or empty when
+                                // it moves alone. `soonest` is the earliest of
+                                // them: none of them may start before the film.
+                                property var group: []
+                                property real soonest: 0
 
                                 onPressed: (mouse) => {
                                     root.forceActiveFocus();
                                     anchorX = mapToItem(lane, mouse.x, 0).x;
                                     moved = false;
                                     push = false;
-                                    room = root.roomFor(lane.modelData, edge);
+                                    const picked = root.picks.filter((index) => index >= 0 && index < root.scene.elements.length);
+                                    group = edge === "body" && picked.length > 1 && picked.indexOf(lane.elementIndex) >= 0
+                                            ? picked.map((index) => root.scene.elements[index]) : [];
+                                    const moving = group.length > 0 ? group : [lane.modelData];
+                                    soonest = Math.min(...moving.map((one) => one.l));
+                                    // Alone, the group stops where the first of
+                                    // its gaps has nothing left to give.
+                                    room = Math.min(...moving.map((one) => root.roomFor(one, edge)));
                                 }
 
                                 onPositionChanged: (mouse) => {
@@ -1071,8 +1148,9 @@ Item {
                                     // Neither edge may pass the other: a clip of
                                     // no length is a clip you can no longer find.
                                     // And nothing starts before the film does.
-                                    const early = Math.max(-lane.modelData.l, delta);
+                                    const early = Math.max(-soonest, delta);
                                     root.heldLane = lane.elementIndex;
+                                    root.heldGroup = group.length > 0 ? root.picks.filter((index) => index !== lane.elementIndex) : [];
                                     root.heldOut = edge === "out" ? Math.max(0.1 - lane.modelData.d, delta)
                                                  : edge === "body" ? early : 0;
                                     root.heldIn = edge === "in" ? Math.min(lane.modelData.d - 0.1, early)
@@ -1099,7 +1177,7 @@ Item {
                                     if (edge !== "body")
                                         root.trimmed(lane.modelData, edge, at, push);
                                     else if (Math.abs(by) > 0.001)
-                                        root.shifted(lane.modelData, by, push);
+                                        root.shifted(lane.modelData, by, push, group);
                                 }
 
                                 // A tap picks the clip and fills the Inspector; a double
@@ -1116,9 +1194,13 @@ Item {
                                 // Asked of the area that also drags, not of a
                                 // TapHandler beside it: the area takes the press,
                                 // and only it knows whether the press then moved.
-                                onClicked: {
+                                onClicked: (mouse) => {
                                     if (edge !== "body" || moved)
                                         return;
+                                    if (mouse.modifiers & Qt.ShiftModifier) {
+                                        root.elementToggled(lane.elementIndex);
+                                        return;
+                                    }
                                     root.elementPicked(lane.elementIndex);
                                     root.elementInspected(lane.modelData);
                                 }
@@ -1153,9 +1235,12 @@ Item {
                         }
 
                         // How far this bar's edges are out of place, which is
-                        // nothing unless it is the one in the hand.
-                        readonly property real heldIn: root.heldLane === lane.elementIndex ? root.heldIn : 0
-                        readonly property real heldOut: root.heldLane === lane.elementIndex ? root.heldOut : 0
+                        // nothing unless it is the one in the hand, or picked
+                        // with it.
+                        readonly property bool held: root.heldLane === lane.elementIndex
+                                                     || root.heldGroup.indexOf(lane.elementIndex) >= 0
+                        readonly property real heldIn: bar.held ? root.heldIn : 0
+                        readonly property real heldOut: bar.held ? root.heldOut : 0
                     }
                 }
             }
@@ -1219,6 +1304,11 @@ Item {
             // is a note the author left, so it reads a step above the second
             // stamps and stays under everything that has a colour.
             //
+            // Unless the author gave it one: `timestamp("drop", color=RED_A)`
+            // is then the author's claim, not the timeline's, and the flag and
+            // its stem wear it. The name stays in ink, to stay readable on the
+            // rail whatever the colour.
+            //
             // The name gives way to the next flag rather than running under
             // it: two names on top of each other are no name at all.
             Repeater {
@@ -1231,6 +1321,8 @@ Item {
                     x: modelData.at * root.pxPerSecond
                     width: 1
                     height: ruler.height
+                    readonly property color ink: flag.modelData.color !== undefined && flag.modelData.color.length > 0
+                                                 ? flag.modelData.color : Theme.inkDim
                     // How much of the name fits: the gap to the next flag, less
                     // the 10 px this one is offset by and 6 px of air before
                     // the next triangle. Without that air the last letter and
@@ -1246,23 +1338,13 @@ Item {
                         width: 1
                         height: ruler.height - 2
                         y: 2
-                        color: Qt.alpha(Theme.inkDim, 0.5)
+                        color: Qt.alpha(flag.ink, 0.5)
                     }
 
-                    Canvas {
+                    MarkerFlag {
                         x: 1; y: ruler.height - 13
                         width: 6; height: 7
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            ctx.fillStyle = Theme.inkDim;
-                            ctx.beginPath();
-                            ctx.moveTo(0, 0);
-                            ctx.lineTo(width, height / 2);
-                            ctx.lineTo(0, height);
-                            ctx.closePath();
-                            ctx.fill();
-                        }
+                        ink: flag.ink
                     }
 
                     Text {

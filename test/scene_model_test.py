@@ -25,6 +25,7 @@ sys.path.insert(0, ".")
 sys.path.insert(0, "test")
 from helpers import check, needsFile, needsRenderer, needsTool, section, summary
 
+from videocode.context import Context, Timestamp, timestamp
 from videocode.serialize import execSource
 
 FPS = 30
@@ -215,6 +216,62 @@ check("and with the line it was written on",
       [m["line"] for m in named["markers"]] == [2, 5])
 check("a scene with none says so, rather than nothing",
       model("from videocode import *\nRectangle()\n")["markers"] == [])
+
+section("a timestamp carries the colour its flag is painted in")
+# `color=` takes what every colour here takes, and reaches the editor as the
+# one spelling QML reads the same way: "#rrggbb", lower case, no alpha — Qt
+# reads an 8-digit hex as #AARRGGBB, so passing the alpha on would swap it in.
+painted = model("from videocode import *\n"
+                "timestamp('plain')\n"
+                "timestamp('constant', color=RED_A)\n"
+                "timestamp('hex', color='#58C4DD')\n"
+                "timestamp('bare hex', color='0B142B')\n"
+                "timestamp('with alpha', color=rgba(255, 128, 0, 40))\n"
+                "timestamp('eight digits', color='#69A5F180')\n"
+                "Rectangle()\nwait(1)\n")
+check("no colour stays None, so the flag keeps the ruler's ink",
+      painted["markers"][0]["color"] is None)
+check("a named constant, an rgba, arrives as its hex",
+      painted["markers"][1]["color"] == "#fc6255")
+check("a '#RRGGBB' arrives lower-cased",
+      painted["markers"][2]["color"] == "#58c4dd")
+check("the '#' is optional, as it is for rgba()",
+      painted["markers"][3]["color"] == "#0b142b")
+check("an rgba's alpha is not read",
+      painted["markers"][4]["color"] == "#ff8000")
+check("nor is a hex's",
+      painted["markers"][5]["color"] == "#69a5f1")
+check("the name and the frame are unchanged by a colour",
+      [(m["name"], m["frame"]) for m in painted["markers"]][1:3] == [("constant", 0), ("hex", 0)])
+
+# A colour that is not one is said, on the line that wrote it — not drawn as
+# whatever `rgba()` makes of it ("#FFFFF" reads its lone last F as the blue).
+for written, why in (("'red'", "a name rgba() cannot read"),
+                     ("'#FFFFF'", "five digits"),
+                     ("'#FFF'", "the CSS short form"),
+                     ("(255, 0, 0)", "a tuple"),
+                     ("LinearGradient(RED, BLUE)", "a gradient: a flag is one colour")):
+    refused = execSource(f"from videocode import *\ntimestamp('x', color={written})\n", "scene_model_test.py")
+    check(f"refused, on its line: {why}",
+          not refused["ok"] and refused["line"] == 1 and "color" in refused["message"])
+
+# Called from Python rather than from a scene file: refused before anything is
+# recorded, so a bad colour never leaves a marker behind it.
+before = len(Context.events)
+try:
+    timestamp("direct", color="#12345")
+    refusedDirectly = False
+except ValueError:
+    refusedDirectly = True
+check("a bad colour raises ValueError and records no marker",
+      refusedDirectly and len(Context.events) == before)
+
+# A marker made by the library rather than written in a scene names no place
+# and no colour: no file, line 0 — the line the editor reads as "nowhere" —
+# and the ruler's ink.
+bare = Timestamp("made by the library", 12)
+check("a Timestamp given only a name and a frame has no place and no colour",
+      (bare.name, bare.time, bare.file, bare.line, bare.color) == ("made by the library", 12, "", 0, None))
 
 # ── Where a new statement can go ───────────────────────────────────────────
 section("every element carries the lines that touched it")

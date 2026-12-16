@@ -1132,6 +1132,19 @@ QVariantMap VC::Editor::waitLinkSpan(
     return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
 }
 
+QVariantMap VC::Editor::removeElementsSpan(const QString& source, const QVariantList& lines, const QStringList& names)
+{
+    try {
+        py::gil_scoped_acquire hold;
+        py::list               made;
+        for (qsizetype i = 0; i < lines.size() && i < names.size(); ++i)
+            made.append(py::make_tuple(lines[i].toInt(), names[i].toStdString()));
+        return spanAnswer(py::module::import("videocode.edit").attr("removeElementsSpan")(source.toStdString(), made));
+    } catch (const py::error_already_set&) {
+    }
+    return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
+}
+
 QVariantMap VC::Editor::constantOffer(
     const QString& source, int line, const QString& call, const QVariant& key, const QString& value,
     int occurrence
@@ -1184,6 +1197,40 @@ QVariantMap VC::Editor::removeCallSpan(
     } catch (const py::error_already_set&) {
     }
     return answer;
+}
+
+QVariantMap VC::Editor::linkToggleSpan(
+    const QString& source, int line, const QString& call, const QString& link
+)
+{
+    try {
+        py::gil_scoped_acquire hold;
+        return spanAnswer(py::module::import("videocode.edit").attr("linkToggleSpan")(source.toStdString(), line, call.toStdString(), link.toStdString()));
+    } catch (const py::error_already_set&) {
+    }
+    return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
+}
+
+QVariantMap VC::Editor::duplicateSpan(const QString& source, int line)
+{
+    try {
+        py::gil_scoped_acquire hold;
+        return spanAnswer(py::module::import("videocode.edit").attr("duplicateSpan")(source.toStdString(), line));
+    } catch (const py::error_already_set&) {
+    }
+    return QVariantMap{{"ok", false}, {"start", 0}, {"end", 0}, {"text", QString()}, {"message", QString()}};
+}
+
+QStringList VC::Editor::linkedLines(const QString& source, const QString& link)
+{
+    QStringList found;
+    try {
+        py::gil_scoped_acquire hold;
+        for (const auto& key : py::module::import("videocode.edit").attr("linkedLines")(source.toStdString(), link.toStdString()).cast<py::list>())
+            found.append(QString::fromStdString(key.cast<std::string>()));
+    } catch (const py::error_already_set&) {
+    }
+    return found;
 }
 
 QString VC::Editor::readArgument(
@@ -1812,7 +1859,7 @@ int VC::Editor::probeClicks(int delay)
     return last;
 }
 
-void VC::Editor::clickAt(const QPointF& pos)
+void VC::Editor::clickAt(const QPointF& pos, Qt::KeyboardModifiers modifiers)
 {
     const auto roots = _engine.rootObjects();
     if (roots.isEmpty())
@@ -1821,13 +1868,13 @@ void VC::Editor::clickAt(const QPointF& pos)
     if (!window)
         return;
 
-    QMouseEvent press(QEvent::MouseButtonPress, pos, window->mapToGlobal(pos), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent press(QEvent::MouseButtonPress, pos, window->mapToGlobal(pos), Qt::LeftButton, Qt::LeftButton, modifiers);
     QCoreApplication::sendEvent(window, &press);
     // Built only once the press has gone. On Qt 6.8 a mouse event's constructor
     // writes its state into a point it still shares with the events built
     // before it (6.11 detaches first): a release built here first turned the
     // waiting press into a release, no item took it, and the click did nothing.
-    QMouseEvent release(QEvent::MouseButtonRelease, pos, window->mapToGlobal(pos), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, pos, window->mapToGlobal(pos), Qt::LeftButton, Qt::NoButton, modifiers);
     QCoreApplication::sendEvent(window, &release);
     std::cout << std::format("Probed a click at ({}, {})\n", pos.x(), pos.y());
 }
@@ -1860,18 +1907,31 @@ QString VC::Editor::pressKey(const QString& spec)
         return skip(QStringLiteral("no window to press %1 in").arg(spec));
 
     static const QHash<QString, int> named = {
-        {"F2", Qt::Key_F2}, {"F12", Qt::Key_F12}, {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down}, {"Return", Qt::Key_Return}, {"Escape", Qt::Key_Escape}, {"Tab", Qt::Key_Tab}, {"Space", Qt::Key_Space}, {"Home", Qt::Key_Home}, {"End", Qt::Key_End}
+        {"F2", Qt::Key_F2}, {"F12", Qt::Key_F12}, {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down}, {"Return", Qt::Key_Return}, {"Escape", Qt::Key_Escape}, {"Tab", Qt::Key_Tab}, {"Space", Qt::Key_Space}, {"Home", Qt::Key_Home}, {"End", Qt::Key_End}, {"Backspace", Qt::Key_Backspace}, {"Delete", Qt::Key_Delete}
     };
 
-    // "Click:x,y" — a click, placed IN THE SEQUENCE.
+    // "Click:x,y" (or "…,shift", "…,cmd") — a click, placed IN THE SEQUENCE.
     //
     // VC_CLICK and VC_KEYS run on their own clocks, so a run that must click
-    // after a key cannot say so. Here the order is the list.
+    // after a key cannot say so. Here the order is the list. A flag holds its
+    // modifier through the click: ⇧-click on a clip picks one more, which a
+    // plain click cannot say.
     if (spec.startsWith("Click:")) {
-        const auto where = point(spec.mid(6));
+        const QStringList     at = spec.mid(6).split(',', Qt::SkipEmptyParts);
+        const auto            where = at.size() >= 2 ? point(at[0] + ',' + at[1]) : std::nullopt;
+        Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+        for (int i = 2; where && i < at.size(); ++i) {
+            const QString flag = at[i].trimmed();
+            if (flag == QStringLiteral("cmd"))
+                modifiers |= Qt::ControlModifier;
+            else if (flag == QStringLiteral("shift"))
+                modifiers |= Qt::ShiftModifier;
+            else
+                return skip(QStringLiteral("%1 wants Click:x,y with shift or cmd after it").arg(spec));
+        }
         if (!where)
             return skip(QStringLiteral("%1 wants Click:x,y").arg(spec));
-        clickAt(*where);
+        clickAt(*where, modifiers);
         return {};
     }
 
