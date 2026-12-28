@@ -1054,7 +1054,9 @@ shader lengthens the film when it runs past everything else.
 clip.apply(scope(duration=0.6, hold=1.4))  # bars close in 0.6 s, stay 1.4 s
 ```
 
-**Example**: `test/visual/scenes/montage_camera.py`, `montage_grade.py`.
+**Example**: `examples/chess_montage.py` (the named reel), `examples/montage.py` (the game
+itself: real moves, camera only),
+`test/visual/scenes/montage_camera.py`, `montage_grade.py`.
 
 **Transitions** (`transitions.py`) — plain functions animating TWO inputs at
 once (not `.apply()` effects):
