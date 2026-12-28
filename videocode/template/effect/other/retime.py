@@ -99,18 +99,7 @@ def decimate(first: frame, frames: int, ratio: float) -> list[tuple[frame, frame
     A source slower than the scene raises once it would come out short: cuts
     only remove frames. For 29.97 fps, pass `ratio=1`.
     """
-    kept = {first + round(i * ratio) for i in range(frames)}
+    kept = sorted({first + round(i * ratio) for i in range(frames)})
     if len(kept) < frames:
         raise ValueError(f"decimate: ratio {ratio:g} gives {len(kept)} source frames for the {frames} asked")
-    last = first + round((frames - 1) * ratio) + 1
-    spans: list[tuple[frame, frame]] = []
-    f = first
-    while f < last:
-        if f in kept:
-            f += 1
-            continue
-        gap = f
-        while f < last and f not in kept:
-            f += 1
-        spans.append((gap, f))
-    return spans
+    return [(a + 1, b) for a, b in zip(kept, kept[1:]) if b > a + 1]
