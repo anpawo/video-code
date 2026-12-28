@@ -53,7 +53,7 @@ def whipPan(
 
         n = max(int(duration * FRAMERATE), 2)
         for p, i in Easing.InOut.rangeIdx(srcPos, dstPos, duration):
-            t = i / (n - 1) if n > 1 else 1.0
+            t = i / (n - 1)
             yield _position(*p).at(start=start + i * SINGLE_FRAME)
             # Triangle envelope: sharp at both ends, smeared in the middle.
             # `blur(0)` is a wasted full-screen pass, so skip the tails.
