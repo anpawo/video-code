@@ -424,16 +424,28 @@ def _forgetSceneHelpers(folder: str) -> None:
     """
     import os
 
-    folder = os.path.realpath(folder)
+    # Both spellings on each side: a helper may be a symlink out of the folder,
+    # and the folder itself may be one.
+    folders = {os.path.abspath(folder), os.path.realpath(folder)}
     for name, module in list(sys.modules.items()):
         top = name.partition(".")[0]
         if top == "videocode":
             continue
         file = getattr(module, "__file__", None)
-        if not isinstance(file, str) or not file.endswith(".py"):
+        if file is None:
+            # A folder without `__init__.py`: kept, it would still hold its old submodules.
+            sources = list(getattr(module, "__path__", []))
+        elif isinstance(file, str) and file.endswith(".py"):
+            sources = [file]
+        else:
             continue
-        place = os.path.relpath(os.path.realpath(file), folder).split(os.sep)[0]
-        if place in (top + ".py", top):
+        places = {
+            os.path.relpath(path, base).split(os.sep)[0]
+            for source in sources
+            for path in (os.path.abspath(source), os.path.realpath(source))
+            for base in folders
+        }
+        if places & {top + ".py", top}:
             del sys.modules[name]
 
 
