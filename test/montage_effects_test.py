@@ -148,6 +148,7 @@ s = Rectangle(width=4, height=2).position(0.0, 0.0)
 s.apply(snapZoom(x=0.2, y=0.2, zoom=3.0, hold=0.5, attack=0.1, release=0.3))
 scales, pos = framesWith(s.meta.index, "Scale"), framesWith(s.meta.index, "Position")
 check("snapZoom peaks at 3x", abs(max(e["args"]["x"] for e in scales.values()) - 3.0) < 1e-6)
+check("snapZoom lands after attack + hold + release", max(scales) == round(0.6 * FRAMERATE) + int(0.3 * FRAMERATE) - 1)
 check("snapZoom ends back at 1x", abs(last(scales)["x"] - 1.0) < 1e-6)
 check("snapZoom ends back at origin", abs(last(pos)["x"]) < 1e-6 and abs(last(pos)["y"]) < 1e-6)
 
@@ -171,6 +172,7 @@ scales, pos = framesWith(i.meta.index, "Scale"), framesWith(i.meta.index, "Posit
 check("impact peaks above 1.4x", max(e["args"]["x"] for e in scales.values()) >= 1.4 - 1e-6)
 check("impact ends at 1x", abs(last(scales)["x"] - 1.0) < 1e-6)
 check("impact ends at its origin", abs(last(pos)["x"] - 0.5) < 1e-6 and abs(last(pos)["y"] + 0.5) < 1e-6)
+check("impact in place never strays past its amplitude", max(abs(e["args"]["x"] - 0.5) for e in pos.values()) <= 0.2 + 1e-6)
 check("impact actually rumbles", max(abs(e["args"]["x"] - 0.5) for e in pos.values()) > 0.05)
 
 # The rumble frame by frame: the properties above hold for many wrong sines.
@@ -178,6 +180,8 @@ def poses(effect) -> dict[int, tuple[float, float]]:
     return {f: (round(args["x"], 4), round(args["y"], 4)) for (f, key), args in track(effect).items() if key == "Position"}
 
 inPlace = poses(impact())
+pins = list(impact(duration=0.7)(Rectangle(width=4, height=2)))[-2:]
+check("impact pins its framing when it ends, not before", [pin.start for pin in pins] == [0.7, 0.7])
 check("impact in place rumbles around the origin, then dies out",
       {f: inPlace[f] for f in (0, 1, 3, 6, 10, 20)}
       == {0: (0.0, 0.054), 1: (0.015, 0.0532), 3: (0.0434, 0.0473), 6: (-0.0777, -0.0065), 10: (-0.0308, -0.0153), 20: (0.0, 0.0)})
@@ -189,6 +193,10 @@ check("impact aimed at a point travels there and back",
 check("impact with only x or only y punches in place", poses(impact(x=0.25)) == inPlace == poses(impact(y=0.75)))
 check("the shortest impact is two frames up, two frames down", poses(impact(duration=0.1)) 
       == {0: (0.0, 0.054), 1: (0.0779, -0.027), 2: (0.0, 0.054), 3: (0.0, 0.0)})
+
+tiny = {f: args["x"] for (f, key), args in track(impact(duration=0.1)).items() if key == "Scale"}
+check("the shortest impact comes back down on its last frame only", [f for f, x in tiny.items() if x == 1.0 and f > 1] == [3])
+check("an impact shorter than its four frames still ends at its origin", poses(impact(duration=0.05))[3] == (0.0, 0.0))
 
 # ---------------------------------------------------------------------------
 section("whipPan — blur peaks mid-throw, gone at the ends")
@@ -323,6 +331,7 @@ check("vignetteBeat opens back up", abs(vs[0]) < 1e-6 and abs(vs[-1]) < 1e-6 and
 
 vi = Rectangle(width=1, height=1)
 vi.apply(vignetteIn(intensity=0.5, duration=1.0))
+check("vignetteIn starts from nothing", min(framesWith(vi.meta.index, "Vignette").items())[1]["args"]["intensity"] == 0)
 check("vignetteIn persists at full intensity",
       abs([e["args"]["intensity"] for _, e in sorted(framesWith(vi.meta.index, "Vignette").items())][-1] - 0.5) < 1e-6)
 
