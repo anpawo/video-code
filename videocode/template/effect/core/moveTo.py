@@ -39,7 +39,11 @@ def moveBy(
     easing: easing = Easing.Linear,
 ) -> Generator[position[maybe[wnumber], maybe[wnumber]], Any, None]:
     src = v2(*input.meta.position)
-    dst = v2(src.x + (Maybe(x) | 0), src.y + (Maybe(y) | 0))
-    # Claims only the named axis — see moveTo.
-    for p, i in easing.rangeIdx(src, dst, duration):
-        yield position(p.x if x is not None else None, p.y if y is not None else None).at(start=start + i * SINGLE_FRAME)
+    yield from moveTo(
+        input,
+        src.x + x if x is not None else None,
+        src.y + y if y is not None else None,
+        start=start,
+        duration=duration,
+        easing=easing,
+    )

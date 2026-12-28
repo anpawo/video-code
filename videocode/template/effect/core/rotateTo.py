@@ -70,10 +70,4 @@ def rotateBy(
     easing: easing = Easing.Linear,
     about: maybe[v2] = None,
 ) -> Generator[rotation | position, Any, None]:
-    src = input.meta.rotation
-    orbit = _orbit(input, about, src)
-    for o, i in easing.rangeIdx(src, src + dst, duration):
-        t = start + i * SINGLE_FRAME
-        yield rotation(o, about=about).at(start=t)
-        if orbit is not None:
-            yield orbit(o).at(start=t)
+    yield from rotateTo(input, input.meta.rotation + dst, start=start, duration=duration, easing=easing, about=about)

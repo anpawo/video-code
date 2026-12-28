@@ -69,12 +69,12 @@ def scaleBy(
     about: maybe[v2] = None,
 ) -> Generator[scale | position, Any, None]:
     src = v2(*input.meta.scale)
-    dst = v2((Maybe(x) | 0) + src.x, (Maybe(y) | 0) + src.y)
-    # Only the axis the caller named is CLAIMED — the other travels as `None`, so
-    # one axis cannot overwrite an animation on the other that shares its frames.
-    spread = _spread(input, about, src)
-    for s, i in easing.rangeIdx(src, dst, duration):
-        t = start + i * SINGLE_FRAME
-        yield scale(s.x if x is not None else None, s.y if y is not None else None, about=about).at(start=t)
-        if spread is not None:
-            yield spread(v2(s.x if x is not None else src.x, s.y if y is not None else src.y)).at(start=t)
+    yield from scaleTo(
+        input,
+        src.x + x if x is not None else None,
+        src.y + y if y is not None else None,
+        start=start,
+        duration=duration,
+        easing=easing,
+        about=about,
+    )
