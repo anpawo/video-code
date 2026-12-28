@@ -15,6 +15,8 @@ Run directly: `python3 test/montage_effects_test.py`
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, ".")
 sys.path.insert(0, "test")
@@ -66,6 +68,12 @@ sb = mediaBox(scaled)
 check("mediaBox is the geometry, whatever the scale", (sb.x, sb.y) == (4.0, 2.0))
 tls = framePosition(scaled, 0.0, 0.0, 1.0)
 check("a scaled shape counts its scale once", abs(tls.x - 4.0) < 1e-9 and abs(tls.y + 2.0) < 1e-9)
+
+sized = mediaBox(SimpleNamespace(width=3, height=2))
+check("without vertices, mediaBox reads width and height", (sized.x, sized.y) == (3.0, 2.0))
+for partial in (SimpleNamespace(), SimpleNamespace(width=3), SimpleNamespace(height=2)):
+    whole = mediaBox(partial)
+    check(f"with only {vars(partial) or 'no size'}, mediaBox is the frame", (whole.x, whole.y) == (WORLD_WIDTH, WORLD_HEIGHT))
 
 # ---------------------------------------------------------------------------
 section("punchIn — scale only, position untouched")
@@ -134,6 +142,10 @@ check("whipPan blurs", len(amounts) > 0)
 check("whipPan blur peaks in the middle", amounts[len(amounts) // 2] == max(amounts))
 check("whipPan blur peak <= requested", max(amounts) <= 12 + 1e-6)
 check("whipPan ends sharp", max(framesWith(w.meta.index, "Position")) > max(blurs))
+check("whipPan leaves the scale alone by default", not framesWith(w.meta.index, "Scale"))
+wz = Rectangle(width=4, height=2).position(0.0, 0.0)
+wz.apply(whipPan(toX=1.0, toY=0.5, zoom=1.5, duration=0.6))
+check("whipPan poses the zoom asked for", last(framesWith(wz.meta.index, "Scale"))["x"] == 1.5)
 
 # ---------------------------------------------------------------------------
 section("spotlight — frame-UV pool of light")
@@ -142,6 +154,9 @@ sp = spotlight(x=0.25, y=0.75, width=0.4, height=0.2, corner=0.5, softness=0.02,
 check("spotlight centre", sp.centerX == 0.25 and sp.centerY == 0.75)
 check("spotlight stores half extents", sp.halfWidth == 0.2 and sp.halfHeight == 0.1)
 check("spotlight corner/softness/darkness", sp.corner == 0.5 and sp.softness == 0.02 and sp.darkness == 0.9)
+check("spotlight's defaults are a centred round pool", vars(spotlight()) == {
+    "centerX": 0.5, "centerY": 0.5, "corner": 1.0, "darkness": 0.7, "halfHeight": 0.15, "halfWidth": 0.15, "softness": 0.06,
+})
 # The GLSL reads p[] alphabetically by attribute name. Pin that order here:
 # renaming an attribute silently reshuffles the push constants.
 check(
@@ -393,6 +408,9 @@ if needsTool("ffmpeg", "probeVideo reads a real clip") and needsTool("ffprobe", 
         check("probeVideo reads width, height and fps", probeVideo(clipPath) == (64.0, 48.0, 25.0))
         soundPath = f"{tmp}/sound.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=0.2", soundPath], check=True)
+        noRate = subprocess.CompletedProcess([], 0, stdout="64,48,0/0\n")
+        with patch("videocode.utils.probe.subprocess.run", return_value=noRate):
+            check("probeVideo refuses a stream with no frame rate", refuses(lambda: probeVideo("still.mp4"), "no frame rate"))
         check("probeVideo refuses a file with no video stream", refuses(lambda: probeVideo(soundPath), "no video stream"))
 
 # ---------------------------------------------------------------------------
