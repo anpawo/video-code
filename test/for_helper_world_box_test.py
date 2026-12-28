@@ -12,7 +12,8 @@ it. So the helper saw the first shape's `WORLD_WIDTH` in every later shape —
 the 16:9 title card of docs/atp/scenes/formats.py came out cut on both sides
 in 9:16 and 1:1.
 
-This pins, with a helper of its own (a module and a package beside the scene):
+This pins, with a helper of its own (a module, a package, a
+folder without `__init__.py` and a symlink beside the scene):
 
 - each shape's run sees its own world box in the helper, both a value the
   helper read at import and one it reads at call time;
@@ -74,11 +75,15 @@ SCENE = """
 from videocode import *
 from boxhelper import record, bars
 from boxkit.edges import AT_IMPORT as KIT
+from boxspace import edges
+from boxlink import AT_IMPORT as LINK
 
 BG = BLACK
 
 record("module")
 record("package", KIT)
+record("namespace", edges.AT_IMPORT)
+record("symlink", LINK)
 bars()
 wait(1)
 """
@@ -116,12 +121,16 @@ def write(path: str, text: str) -> None:
         out.write(text)
 
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as shared:
     scene = os.path.join(tmp, "scene.py")
     write(scene, SCENE)
     write(os.path.join(tmp, "boxhelper.py"), HELPER)
     write(os.path.join(tmp, "boxkit", "__init__.py"), "")
     write(os.path.join(tmp, "boxkit", "edges.py"), PACKAGE)
+    # No __init__.py: a namespace package, whose `__file__` is None.
+    write(os.path.join(tmp, "boxspace", "edges.py"), PACKAGE)
+    write(os.path.join(shared, "boxlink.py"), PACKAGE)
+    os.symlink(os.path.join(shared, "boxlink.py"), os.path.join(tmp, "boxlink.py"))
 
     contextBefore = sys.modules["videocode.context"]
 
@@ -137,6 +146,9 @@ with tempfile.TemporaryDirectory() as tmp:
               got.get("module", ())[2:] == want)
         check(f"{name}: the helper package read {want[0]:g}x{want[1]:g} at import (got {got.get('package', ())[:2]})",
               got.get("package", ())[:2] == want)
+        for tag, what in (("namespace", "the folder without __init__.py"), ("symlink", "the symlinked helper")):
+            check(f"{name}: {what} read {want[0]:g}x{want[1]:g} at import (got {got.get(tag, ())[:2]})",
+                  got.get(tag, ())[:2] == want)
 
     section("one shape's run does not depend on the order of --for")
     alone = forRun(scene, ["tiktok"])
