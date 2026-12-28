@@ -29,6 +29,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from types import ModuleType
 
 # The world box is read at import: start in 16:9, like a default render.
 os.environ["VC_SCREEN"] = "1920x1080"
@@ -164,6 +165,13 @@ with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as shar
     check("a scene at the repository root runs", report["ok"])
     check("videocode.context is the same module object", sys.modules["videocode.context"] is contextBefore)
     check("...so Context is the class the engine reads", videocode.context.Context is serialize.Context)
+
+    # Only `.py` sources go: an extension module cannot be initialised twice.
+    extension = ModuleType("boxkit.native")
+    extension.__file__ = os.path.join(tmp, "boxkit", "native.so")
+    sys.modules["boxkit.native"] = extension
+    serialize._forgetSceneHelpers(tmp)
+    check("a compiled module of the scene's package is kept", sys.modules.pop("boxkit.native", None) is extension)
 
     # ── In process, through lintSource: the `--lint --for` path ────────────
     section("--lint --for runs the helper in each shape too")
