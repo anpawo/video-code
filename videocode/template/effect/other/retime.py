@@ -39,7 +39,10 @@ def speedRamp(*, at: sec, duration: sec, rate: number) -> tuple[frame, frame, fl
 
     `rate > 1` speeds up, `0 < rate < 1` slows down, `0` freezes, negative
     plays backwards. Windows must not overlap — `Video` raises if they do.
+    A `duration` of zero or less raises.
     """
+    if duration <= 0:
+        raise ValueError(f"speedRamp: duration must be positive, got {duration}")
     startFrame = int(round(at * FRAMERATE))
     endFrame = max(startFrame + 1, int(round((at + duration) * FRAMERATE)))
     return (startFrame, endFrame, float(rate))
@@ -92,8 +95,13 @@ def decimate(first: frame, frames: int, ratio: float) -> list[tuple[frame, frame
         end = first + round((frames - 1) * ratio) + 1
         Video("game.mov", startFrame=first, endFrame=end,
               cuts=decimate(first, frames, ratio))
+
+    A source slower than the scene raises once it would come out short: cuts
+    only remove frames. For 29.97 fps, pass `ratio=1`.
     """
     kept = {first + round(i * ratio) for i in range(frames)}
+    if len(kept) < frames:
+        raise ValueError(f"decimate: ratio {ratio:g} gives {len(kept)} source frames for the {frames} asked")
     last = first + round((frames - 1) * ratio) + 1
     spans: list[tuple[frame, frame]] = []
     f = first

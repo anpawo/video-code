@@ -319,9 +319,19 @@ check("no hold, no shader", list(holdAfter(crop(), 0, 0.6, HOLD_NONE)) == [])
 # ---------------------------------------------------------------------------
 section("retime — speedRamp builders, in seconds")
 
+def refuses(call, why: str) -> bool:
+    try:
+        call()
+    except ValueError as error:
+        return why in str(error)
+    return False
+
 check("speedRamp turns seconds into playback frames", speedRamp(at=1, duration=2, rate=0.5) == (FRAMERATE, 3 * FRAMERATE, 0.5))
 check("speedRamp rounds to the nearest frame", speedRamp(at=0.51, duration=0.98, rate=2)[:2] == (round(0.51 * FRAMERATE), round(1.49 * FRAMERATE)))
-check("a zero-length window still spans one frame", speedRamp(at=1, duration=0, rate=1)[:2] == (FRAMERATE, FRAMERATE + 1))
+check("a window shorter than a frame still spans one", speedRamp(at=1, duration=0.001, rate=1)[:2] == (FRAMERATE, FRAMERATE + 1))
+check("a zero or negative duration is refused",
+      refuses(lambda: speedRamp(at=1, duration=0, rate=1), "must be positive")
+      and refuses(lambda: slowMotion(at=1, duration=-2), "must be positive"))
 check("slowMotion slows", slowMotion(at=1, duration=2, rate=0.4) == (FRAMERATE, 3 * FRAMERATE, 0.4))
 check("fastForward speeds up", fastForward(at=0, duration=1, rate=4)[2] == 4.0)
 check("freezeFrame holds", freezeFrame(at=2, duration=1)[2] == 0.0)
@@ -346,6 +356,8 @@ check("a 60 fps source keeps every other frame", keptFrames(100, 10, 2.0) == lis
 check("as many frames kept as scene frames asked", len(keptFrames(0, 90, 2.0)) == 90)
 check("ratio 1 cuts nothing", decimate(5, 20, 1.0) == [])
 check("a fractional ratio still keeps one per scene frame", len(keptFrames(0, 50, 2.5)) == 50)
+check("a source slower than the scene is refused, not cut short", refuses(lambda: decimate(0, 30, 24 / 30), "24 source frames for the 30 asked"))
+check("a 29.97 fps source passes while no frame is missing", decimate(0, 90, 0.999) == [])
 check("cuts are ordered and never overlap",
       all(a < b for a, b in decimate(0, 40, 2.0)) and decimate(0, 40, 2.0) == sorted(decimate(0, 40, 2.0)))
 
@@ -379,6 +391,9 @@ if needsTool("ffmpeg", "probeVideo reads a real clip") and needsTool("ffprobe", 
             check=True,
         )
         check("probeVideo reads width, height and fps", probeVideo(clipPath) == (64.0, 48.0, 25.0))
+        soundPath = f"{tmp}/sound.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=0.2", soundPath], check=True)
+        check("probeVideo refuses a file with no video stream", refuses(lambda: probeVideo(soundPath), "no video stream"))
 
 # ---------------------------------------------------------------------------
 summary()

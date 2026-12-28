@@ -25,7 +25,7 @@ def probeVideo(path: str) -> tuple[number, number, number]:
     rate, and the nominal rate would lie about how many frames there are.
 
     Raises `subprocess.CalledProcessError` if `ffprobe` cannot read the file,
-    and `ValueError` if the stream has no usable rate.
+    and `ValueError` if it has no video stream or the stream no usable rate.
 
         width, height, fps = probeVideo("game.mov")
     """
@@ -37,6 +37,8 @@ def probeVideo(path: str) -> tuple[number, number, number]:
         ],
         capture_output=True, text=True, check=True,
     )
+    if not out.stdout.strip():
+        raise ValueError(f"{path}: no video stream")
     width, height, rate = out.stdout.strip().split(",")[:3]
     num, _, den = rate.partition("/")
     if float(den or 1) == 0:
