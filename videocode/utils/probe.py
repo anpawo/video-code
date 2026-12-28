@@ -41,6 +41,7 @@ def probeVideo(path: str) -> tuple[number, number, number]:
         raise ValueError(f"{path}: no video stream")
     width, height, rate = out.stdout.strip().split(",")[:3]
     num, _, den = rate.partition("/")
-    if float(den or 1) == 0:
+    perSeconds = float(den or 1)
+    if perSeconds == 0:
         raise ValueError(f"{path}: no frame rate in the video stream")
-    return float(width), float(height), float(num) / float(den or 1)
+    return float(width), float(height), float(num) / perSeconds

@@ -12,6 +12,7 @@ Assertion-based tests for the montage effects pack:
 Run directly: `python3 test/montage_effects_test.py`
 """
 
+import inspect
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,47 @@ for partial in (SimpleNamespace(), SimpleNamespace(width=3), SimpleNamespace(hei
     whole = mediaBox(partial)
     check(f"with only {vars(partial) or 'no size'}, mediaBox is the frame", (whole.x, whole.y) == (WORLD_WIDTH, WORLD_HEIGHT))
 
+cornered = mediaBox(SimpleNamespace(vertices=[(1, 1), (4, 1), (4, 3), (1, 3)]))
+check("mediaBox measures vertices that do not start at zero", (cornered.x, cornered.y) == (3.0, 2.0))
+small = mediaBox(SimpleNamespace(vertices=[(0, 0), (0.5, 0), (0.5, 0.25), (0, 0.25)]))
+check("mediaBox measures a box smaller than one unit", (small.x, small.y) == (0.5, 0.25))
+for flat in ([(0, 0), (4, 0)], [(0, 0), (0, 4)]):
+    whole = mediaBox(SimpleNamespace(vertices=flat))
+    check(f"a line {flat} has no box: mediaBox is the frame", (whole.x, whole.y) == (WORLD_WIDTH, WORLD_HEIGHT))
+
+# ---------------------------------------------------------------------------
+section("defaults — what a bare call does")
+
+DEFAULTS = {
+    punchIn: {"zoom": 1.18, "start": 0, "duration": 4.0},
+    zoomTo: {"x": 0.5, "y": 0.5, "zoom": 2.0, "start": 0, "duration": 1.2},
+    snapZoom: {"x": 0.5, "y": 0.5, "zoom": 2.2, "hold": 0.8, "start": 0, "attack": 0.1, "release": 0.3},
+    travelling: {"fromX": 0.5, "fromY": 0.5, "toX": 0.5, "toY": 0.5, "zoom": 1.6, "start": 0, "duration": 3.0},
+    impact: {"zoom": 1.16, "amplitude": 0.09, "frequency": 20, "start": 0, "duration": 0.7},
+    whipPan: {"toX": 0.5, "toY": 0.5, "zoom": 1.0, "blur": 9, "start": 0, "duration": 0.4},
+    spotlightOn: {"x": 0.5, "y": 0.5, "radius": 0.16, "softness": 0.09, "darkness": 0.72, "start": 0, "duration": 2.0, "fade": 0.35},
+    zoneFocus: {"x": 0.5, "y": 0.5, "width": 0.3, "height": 0.3, "corner": 0.25, "softness": 0.03, "darkness": 0.68,
+                "start": 0, "duration": 2.0, "fade": 0.3},
+    desaturate: {"amount": 1.0, "start": 0, "duration": 2.0, "fade": 0.4},
+    glitchBurst: {"amount": 4.0, "slices": 16, "seed": 7, "blocks": 0, "start": 0, "duration": 0.4},
+    vignetteIn: {"intensity": 0.55, "radius": 42, "smoothness": 60, "start": 0, "duration": 1.2, "hold": 0},
+    vignetteBeat: {"intensity": 0.6, "radius": 42, "smoothness": 60, "start": 0, "duration": 1.6},
+    scope: {"ratio": 2.39, "start": 0, "duration": 0.7, "hold": 0},
+    unscope: {"ratio": 2.39, "start": 0, "duration": 0.7, "hold": 0},
+    dipAndReturn: {"start": 0, "duration": 2.0, "fade": 0.4},
+    rewind: {"rate": -2.0},
+}
+for function, expectedDefaults in DEFAULTS.items():
+    numbers = {name: p.default for name, p in inspect.signature(function).parameters.items() if isinstance(p.default, (int, float))}
+    check(f"{function.__name__}'s defaults", numbers == expectedDefaults)
+
+def track(effect) -> dict[tuple[int, str], dict]:
+    shape = Rectangle(width=4, height=2)
+    shape.apply(effect)
+    return {(f, key): {k: v for k, v in e["args"].items() if k != "start"}
+            for f, entry in Context.stack[shape.meta.index].items() if f != -1
+            for key, e in entry.items() if isinstance(e, dict) and "args" in e}
+
 # ---------------------------------------------------------------------------
 section("punchIn — scale only, position untouched")
 
@@ -131,6 +173,23 @@ check("impact ends at 1x", abs(last(scales)["x"] - 1.0) < 1e-6)
 check("impact ends at its origin", abs(last(pos)["x"] - 0.5) < 1e-6 and abs(last(pos)["y"] + 0.5) < 1e-6)
 check("impact actually rumbles", max(abs(e["args"]["x"] - 0.5) for e in pos.values()) > 0.05)
 
+# The rumble frame by frame: the properties above hold for many wrong sines.
+def poses(effect) -> dict[int, tuple[float, float]]:
+    return {f: (round(args["x"], 4), round(args["y"], 4)) for (f, key), args in track(effect).items() if key == "Position"}
+
+inPlace = poses(impact())
+check("impact in place rumbles around the origin, then dies out",
+      {f: inPlace[f] for f in (0, 1, 3, 6, 10, 20)}
+      == {0: (0.0, 0.054), 1: (0.015, 0.0532), 3: (0.0434, 0.0473), 6: (-0.0777, -0.0065), 10: (-0.0308, -0.0153), 20: (0.0, 0.0)})
+aimed = poses(impact(x=0.25, y=0.75, zoom=1.4))
+check("impact aimed at a point travels there and back",
+      {f: aimed[f] for f in (0, 1, 3, 5, 6, 10, 20)}
+      == {0: (0.0, 0.054), 1: (0.4817, 0.2866), 3: (1.4434, 0.7473), 5: (1.4, 0.754), 6: (1.229, 0.6469),
+          10: (0.9025, 0.4514), 20: (0.0, 0.0)})
+check("impact with only x or only y punches in place", poses(impact(x=0.25)) == inPlace == poses(impact(y=0.75)))
+check("the shortest impact is two frames up, two frames down", poses(impact(duration=0.1)) 
+      == {0: (0.0, 0.054), 1: (0.0779, -0.027), 2: (0.0, 0.054), 3: (0.0, 0.0)})
+
 # ---------------------------------------------------------------------------
 section("whipPan — blur peaks mid-throw, gone at the ends")
 
@@ -146,6 +205,16 @@ check("whipPan leaves the scale alone by default", not framesWith(w.meta.index, 
 wz = Rectangle(width=4, height=2).position(0.0, 0.0)
 wz.apply(whipPan(toX=1.0, toY=0.5, zoom=1.5, duration=0.6))
 check("whipPan poses the zoom asked for", last(framesWith(wz.meta.index, "Scale"))["x"] == 1.5)
+
+def blursOf(**options) -> dict[int, float]:
+    return {f: round(args["strength"], 4) for (f, key), args in track(whipPan(toX=1.0, **options)).items() if key == "Blur"}
+
+check("whipPan's blur is a triangle over the throw", blursOf() == {
+    1: 1.6364, 2: 3.2727, 3: 4.9091, 4: 6.5455, 5: 8.1818, 6: 8.1818, 7: 6.5455, 8: 4.9091, 9: 3.2727, 10: 1.6364,
+})
+check("whipPan keeps a blur of half a pixel and drops the rest", blursOf(blur=1) == {3: 0.5455, 4: 0.7273, 5: 0.9091, 6: 0.9091, 7: 0.7273, 8: 0.5455})
+check("a two-frame whipPan is sharp on both", blursOf(duration=0.07) == {})
+check("whipPan(zoom=2) zooms", any(key == "Scale" for _, key in track(whipPan(zoom=2))))
 
 # ---------------------------------------------------------------------------
 section("spotlight — frame-UV pool of light")
@@ -171,6 +240,8 @@ darks = [e["args"]["darkness"] for _, e in sorted(spots.items())]
 check("spotlightOn fades in and back out", darks[0] < darks[len(darks) // 2] and darks[-1] < darks[len(darks) // 2])
 check("spotlightOn keeps the pool round", abs(spots[max(spots)]["args"]["halfWidth"] * SCREEN_WIDTH
                                               - spots[max(spots)]["args"]["halfHeight"] * SCREEN_HEIGHT) < 1e-6)
+
+check("spotlightOn is a round pool, not a rectangle", spots[max(spots)]["args"]["corner"] == 1.0)
 
 zf = Rectangle(width=2, height=1)
 zf.apply(zoneFocus(x=0.5, y=0.5, width=0.6, height=0.4, corner=0.0, duration=1.0))
@@ -227,6 +298,12 @@ poses = [round(t * FRAMERATE) for t in doubled]
 check("dipAndReturn poses one shader per frame, and only one",
       len(poses) == len(set(poses)) and poses == list(range(poses[0], poses[0] + len(poses))))
 check("dipAndReturn lasts exactly its duration", len(poses) == round(2.0 * FRAMERATE))
+check("dipAndReturn starts on the frame asked", poses[0] == 0)
+
+straight = [(round(v, 3), round(t * FRAMERATE)) for v, t in dipAndReturn(peak=1, duration=0.4, fade=1)]
+check("a fade past half the duration is a straight dip, no plateau", straight == list(zip(
+    (0.0, 0.308, 0.571, 0.785, 0.938, 1.0, 1.0, 0.938, 0.785, 0.571, 0.308, 0.0), range(12))))
+check("no fade still takes one frame at each end", [v for v, _ in dipAndReturn(peak=1, duration=0.1, fade=0)] == [1.0, 1.0, 0.0])
 
 g = Rectangle(width=1, height=1)
 g.apply(glitchBurst(amount=6, slices=16, seed=7, blocks=30, duration=0.6))
@@ -234,6 +311,10 @@ glitches = framesWith(g.meta.index, "Glitch")
 check("glitchBurst emits ONE glitch window", len({e["args"]["seed"] for e in glitches.values()}) == 1)
 check("glitchBurst keeps its seed", glitches[min(glitches)]["args"]["seed"] == 7)
 check("glitchBurst blocks up first", len(framesWith(g.meta.index, "Pixelate")) > 0)
+
+blocky = {f: round(e["args"]["size"], 4) for f, e in framesWith(g.meta.index, "Pixelate").items()}
+check("glitchBurst's blocks shrink over the first third", blocky == {0: 30.0, 1: 27.2895, 2: 20.8547, 3: 11.966})
+check("glitchBurst poses blocks down to 1.5 px", [f for f, key in track(glitchBurst(blocks=2, duration=0.3)) if key == "Pixelate"] == [0])
 
 v = Rectangle(width=1, height=1)
 v.apply(vignetteBeat(intensity=0.8, duration=1.0))
@@ -272,6 +353,8 @@ uq = Rectangle(width=1, height=1)
 uq.apply(unscope(ratio=1, duration=0.5))
 openSides = [e["args"]["left"] for _, e in sorted(framesWith(uq.meta.index, "Crop").items())]
 check("unscope(ratio=1) opens the sides back", abs(openSides[0] - side) < 1e-6 and abs(openSides[-1]) < 1e-6)
+
+check("a ratio of zero draws no bars", all(args[side] == 0 for args in track(scope(ratio=0)).values() for side in ("top", "bottom", "left", "right")))
 
 # A "look" has to HOLD after its move. A shader posed on a frame with the
 # default one-frame duration stops applying on the next one: the bars sprang
@@ -393,6 +476,8 @@ rf.apply(zoomTo(x=0.2, y=0.8, zoom=2.0, duration=0.5))
 rf.apply(reframe(), at=1)
 check("reframe poses position (0, 0)", last(framesWith(rf.meta.index, "Position")) == {"x": 0, "y": 0} or
       tuple(last(framesWith(rf.meta.index, "Position")).values())[:2] == (0, 0))
+check("reframe lands on the frame it is applied at",
+      max(framesWith(rf.meta.index, "Position")) == max(framesWith(rf.meta.index, "Scale")) == FRAMERATE)
 check("reframe poses scale (1, 1)", tuple(last(framesWith(rf.meta.index, "Scale")).values())[:2] == (1, 1))
 
 # ---------------------------------------------------------------------------
@@ -411,7 +496,30 @@ if needsTool("ffmpeg", "probeVideo reads a real clip") and needsTool("ffprobe", 
         noRate = subprocess.CompletedProcess([], 0, stdout="64,48,0/0\n")
         with patch("videocode.utils.probe.subprocess.run", return_value=noRate):
             check("probeVideo refuses a stream with no frame rate", refuses(lambda: probeVideo("still.mp4"), "no frame rate"))
+        for answer, fps in (("64,48,25\n", 25.0), ("64,48,30000/1001,extra\n", 30000 / 1001)):
+            with patch("videocode.utils.probe.subprocess.run", return_value=subprocess.CompletedProcess([], 0, stdout=answer)):
+                check(f"probeVideo reads {answer.strip()}", probeVideo("clip.mp4") == (64.0, 48.0, fps))
+        try:
+            probeVideo(f"{tmp}/missing.mp4")
+            missing = "read"
+        except subprocess.CalledProcessError:
+            missing = "refused by ffprobe"
+        check("probeVideo passes on ffprobe's refusal", missing == "refused by ffprobe")
         check("probeVideo refuses a file with no video stream", refuses(lambda: probeVideo(soundPath), "no video stream"))
+
+# ---------------------------------------------------------------------------
+section("start — moves the whole effect, changes nothing else")
+
+# Last: these run past the film length the hold check above measures.
+STARTABLE = (
+    (punchIn, {}), (zoomTo, {"x": 0.2}), (snapZoom, {"x": 0.2}), (travelling, {"fromX": 0.2}), (impact, {}), (whipPan, {"toX": 0.8}),
+    (spotlightOn, {}), (zoneFocus, {}), (desaturate, {}), (glitchBurst, {"blocks": 30, "duration": 0.6}),
+    (vignetteIn, {"hold": 1}), (vignetteBeat, {}), (scope, {"hold": 1}), (unscope, {"hold": 1}),
+)
+for function, options in STARTABLE:
+    atZero, atOne = track(function(**options)), track(function(**options, start=1))
+    check(f"{function.__name__}(start=1) is the same effect one second later",
+          len(atZero) > 0 and atOne == {(f + FRAMERATE, key): args for (f, key), args in atZero.items()})
 
 # ---------------------------------------------------------------------------
 summary()

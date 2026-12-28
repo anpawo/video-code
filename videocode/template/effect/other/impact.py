@@ -63,7 +63,7 @@ def impact(
         # --- attack: snap up, rumbling ---
         n = max(int(up * FRAMERATE), 2)
         for s, i in Easing.Exponential.rangeIdx(srcScale, peakScale, up):
-            t = i / (n - 1) if n > 1 else 1.0
+            t = i / (n - 1)
             base = srcPos + (peakPos - srcPos) * t
             angle = 2 * math.pi * frequency * t * up
             yield _scale(*s).at(start=start + i * SINGLE_FRAME)
@@ -75,7 +75,7 @@ def impact(
         # --- release: settle back with the rumble dying out ---
         m = max(int(down * FRAMERATE), 2)
         for s, i in Easing.Back.rangeIdx(peakScale, srcScale, down):
-            t = i / (m - 1) if m > 1 else 1.0
+            t = i / (m - 1)
             base = peakPos + (srcPos - peakPos) * t
             envelope = (1.0 - t) ** 2
             angle = 2 * math.pi * frequency * t * down
