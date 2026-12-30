@@ -39,6 +39,11 @@ check("ThereAndBack(0.5) == 1 (peak)", approx(Easing.ThereAndBack(0.5), 1))
 check("ThereAndBackWithPause(0) == 0", approx(Easing.ThereAndBackWithPause(0), 0))
 check("ThereAndBackWithPause(1) == 0", approx(Easing.ThereAndBackWithPause(1), 0))
 check("ThereAndBackWithPause(0.5) == 1 (plateau)", approx(Easing.ThereAndBackWithPause(0.5), 1))
+for t in (0.4, 0.6):
+    check(f"ThereAndBackWithPause({t}) == 1 (plateau)", approx(Easing.ThereAndBackWithPause(t), 1))
+for t in (0.2, 0.8):
+    v = Easing.ThereAndBackWithPause(t)
+    check(f"ThereAndBackWithPause({t}) between 0 and 1", 0 < v < 1)
 
 check("Wiggle(0) == 0", approx(Easing.Wiggle(0), 0))
 check("Wiggle(1) == 0", approx(Easing.Wiggle(1), 0))
